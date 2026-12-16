@@ -32,12 +32,12 @@ humanizador-ptbr-ml/
 │       └── ci.yml                  # Lint (Ruff), testes (Pytest) e scan de segredos (Gitleaks)
 ├── data/
 │   └── examples/
-│       ├── benchmark_ptbr.jsonl    # Benchmark v2 (20 textos: escola, faculdade, TCC e multidomínio)
+│       ├── benchmark_ptbr.jsonl    # Benchmark (20 textos: escola, faculdade, TCC, bullets e multidomínio)
 │       └── sample_pairs.jsonl      # Amostra versionada no formato de treino/validação
 ├── notebooks/
-│   ├── 01_gerar_dataset_colab_pro.ipynb   # Dataset v2 em 2 passos (vLLM + Qwen3-14B, 60% escola/faculdade)
-│   ├── 02_treinar_unsloth_colab_pro.ipynb # Fine-tuning v2 Qwen3-8B/4B com Unsloth + exportação GGUF segura
-│   └── 03_testar_modelo_colab.ipynb       # Teste interativo no Colab (Ollama GGUF + fallback 4-bit + Gradio)
+│   ├── 01_gerar_dataset_colab_pro.ipynb   # Dataset v3 100% humano real + reescrita estrutural (vLLM + Qwen3-14B)
+│   ├── 02_treinar_unsloth_colab_pro.ipynb # Fine-tuning v3 Qwen3-8B/4B com Unsloth + benchmark + GGUF seguro
+│   └── 03_testar_modelo_colab.ipynb       # Teste interativo v3 no Colab (Ollama GGUF + fallback 4-bit + Gradio)
 ├── ollama/
 │   └── Modelfile                   # Configuração pronta para criar o modelo local no Ollama
 ├── scripts/
@@ -122,22 +122,22 @@ python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --olla
 
 ---
 
-## Treinamento no Google Colab Pro (L4/A100) — Pipeline v2
+## Treinamento no Google Colab Pro (L4/A100) — Pipeline v3
 
-O pipeline **v2** foi calibrado para GPUs **NVIDIA L4 (24 GB)** ou **A100 (40/80 GB)** no Google Colab Pro, com foco principal em **atividades escolares e universitárias (60%) + multidomínio (40%)** e **filtro factual bidirecional** (rejeição automática de números e siglas inventados, cabeçalhos espúrios e pontuação quebrada):
+O pipeline **v3** foi calibrado para GPUs **NVIDIA L4 (24 GB)** ou **A100 (40/80 GB)** no Google Colab Pro, evoluindo para um **dataset 100% escrito por humanos reais** (zero texto gerado por IA no `human_output`), **filtro de distância estrutural (`0.20 <= sequence_similarity <= 0.68`)** para eliminar reescritas rasas estilo copia-e-cola e **métricas de burstiness (`sentence_length_std`)**:
 
-1. **Gerar o dataset v2 (`notebooks/01_gerar_dataset_colab_pro.ipynb`)**:
-   - Coleta artigos longos da **Wikipédia PT-BR** (`>= 600` palavras, sem esboços nem subtítulos) e notícias abertas do **Wikinews PT** (CC BY 2.5).
-   - Executa um pipeline em **2 passos no vLLM (`Qwen3-14B-AWQ`, `non-thinking`)** compondo **2.500 pares** (`60%` escola/faculdade, `15%` jornalismo aberto, `10%` Wikipédia longa limpa, `10%` gêneros práticos do dia a dia e `5%` baixa intervenção) com 7 estilos de entrada "IA-ês".
-   - Valida com filtro factual bidirecional (`check_factual_consistency=True`) e salva `train.jsonl` e `eval.jsonl` em `MyDrive/humanizador-ptbr-ml/data_v2/`.
+1. **Gerar o dataset v3 (`notebooks/01_gerar_dataset_colab_pro.ipynb`)**:
+   - Coleta **5.000 blocos 100% humanos reais** via Hugging Face: **40% ENEM USP** (`kamel-usp/aes_enem_dataset`, nota `>= 720`, sem parágrafo de proposta de intervenção), **25% Corpus Carolina** (`carolina-c4ai/corpus-carolina`), **20% Jornalismo PT-BR** (`eduagarcia/cc_news_pt`) e **15% Wikipédia PT-BR longa** (`wikimedia/wikipedia`, `20231101.pt`, artigos `>= 600` palavras, com fallback automático para completar a meta).
+   - Executa um **passo único no vLLM (`Qwen3-14B-AWQ`, `non-thinking`)** com os 6 perfis de `AI_STRUCTURAL_REWRITE_PROMPTS` (**35% com bullets** + **65% discursivos/acadêmicos/corporativos/resumo**), reestruturando profundamente a sintaxe e preservando 100% dos números, datas, siglas e termos técnicos.
+   - Valida com filtro factual bidirecional (`check_factual_consistency=True`) e distância estrutural (`0.20 <= sequence_similarity <= 0.68`), salvando `raw_pairs.jsonl`, `train.jsonl` e `eval.jsonl` em `MyDrive/humanizador-ptbr-ml/data_v3/`.
 
 2. **Treinar e exportar GGUF com segurança (`notebooks/02_treinar_unsloth_colab_pro.ipynb`)**:
-   - Treina **`unsloth/Qwen3-8B`** (ou **`unsloth/Qwen3-4B`**) em **`bf16`** com **Unsloth**, LoRA `r=32`, `2` épocas, `lr=1e-4`, `EarlyStoppingCallback`, `enable_thinking=False` e `train_on_responses_only`.
-   - Avalia automaticamente no benchmark **`data/examples/benchmark_ptbr.jsonl`** (20 textos cobrindo escola, faculdade, TCC, e-mail, notícia, técnico e financeiro) medindo `pass_rate`, alucinação de números/siglas, cabeçalhos espúrios e clichês de IA.
-   - Exporta o **GGUF (`q4_k_m`)** primeiro no disco local da VM (`/content/gguf_local`), valida tamanho `> 1 GB` e copia com segurança para `MyDrive/humanizador-ptbr-ml/gguf_v2/` com `os.sync()` + `drive.flush_and_unmount()` antes da desconexão.
+   - Treina **`unsloth/Qwen3-8B`** (ou **`unsloth/Qwen3-4B`**) em **`bf16`** com **Unsloth**, LoRA `r=32`, `3` épocas, `lr=1.5e-4`, `warmup_ratio=0.08`, `eval_steps=40`, `EarlyStoppingCallback(patience=3)`, `enable_thinking=False` e `train_on_responses_only`.
+   - Avalia automaticamente nos 20 textos de **`data/examples/benchmark_ptbr.jsonl`** (`temperature=0.85, top_p=0.90, top_k=40, repetition_penalty=1.10`) medindo `pass_rate`, `avg_sequence_similarity`, `avg_sentence_length_std` (burstiness), `markdown_bullets_rate`, `hallucinated_numbers_rate` e `avg_ai_cliche_count`.
+   - Exporta o **GGUF (`q4_k_m`)** primeiro no disco local da VM (`/content/gguf_local`), valida tamanho `> 1 GB` e copia com segurança para `MyDrive/humanizador-ptbr-ml/gguf_v3/` (`Qwen3-8B-v3.Q4_K_M.gguf`) com `os.sync()` + `drive.flush_and_unmount()` antes da desconexão.
 
 3. **Testar interativamente com Gradio (`notebooks/03_testar_modelo_colab.ipynb`)**:
-   - Localiza automaticamente o `.gguf` (`gguf_v2/` → `gguf_gguf/` → `gguf/`), sobe o **Ollama** com `ollama/Modelfile` (ou aciona fallback automático para `transformers` + `bitsandbytes` 4-bit caso existam apenas safetensors) e abre uma interface **Gradio** (`share=True`) com todas as métricas v2 em tempo real.
+   - Localiza automaticamente o `.gguf` (`gguf_v3/` → `gguf_v2/` → `gguf_gguf/` → `gguf/`), sobe o **Ollama** com `ollama/Modelfile` (ou aciona fallback automático para `transformers` + `bitsandbytes` 4-bit caso existam apenas safetensors) e abre uma interface **Gradio** (`share=True`) exibindo todas as métricas v3 (`sequence_similarity`, `sentence_length_std`, `has_markdown_bullets`, `hallucinated_numbers`, `ai_cliche_count`).
 
 ---
 
@@ -171,6 +171,7 @@ pytest -v
 - [x] **Fase 3**: Notebooks reproduzíveis para **Google Colab Pro** com **vLLM + Qwen3-14B** (geração de pares) e **Unsloth + `Qwen3-8B`/`Qwen3-4B`** (`bf16`, LoRA `r=32`, modo `non-thinking`, `train_on_responses_only` e exportação GGUF `q4_k_m`).
 - [x] **Fase 4**: **`Modelfile`** otimizado para **Ollama**, suporte nativo a Qwen3 (`"think": false` e detecção de vazamento `<think>`) e guia de inferência/avaliação local.
 - [x] **Fase 5 (v2)**: Dataset multidomínio com foco **60% escola/faculdade**, filtro factual bidirecional (números/siglas/cabeçalhos), benchmark de 20 textos (`benchmark_ptbr.jsonl`), exportação GGUF segura contra FUSE e Notebook 03 com **Gradio**.
+- [x] **Fase 6 (v3)**: Dataset **100% escrito por humanos reais** (ENEM USP, Corpus Carolina, CC-News PT e Wikipédia longa), reescrita estrutural em passo único no vLLM (35% com bullets), filtro de distância estrutural (`0.20 <= sequence_similarity <= 0.68`) e métricas de **burstiness** (`sentence_length_std`).
 
 ---
 
