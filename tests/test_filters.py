@@ -6,6 +6,11 @@ from humanizador.filters import (
     count_words,
     detect_non_ptbr_markers,
     estimate_tokens,
+    extract_acronyms,
+    extract_numbers,
+    has_broken_punctuation,
+    has_spurious_heading,
+    strip_wiki_headings,
     validate_pair,
     validate_text_block,
 )
@@ -141,3 +146,83 @@ def test_content_hash_is_normalized_and_deterministic() -> None:
     second = "  olá mundo em pt-br! "
     assert content_hash(first) == content_hash(second)
     assert len(content_hash(first)) == 64
+
+
+def test_has_spurious_heading_and_strip_wiki_headings() -> None:
+    assert has_spurious_heading("Biografia\n\nTexto biográfico completo.") is True
+    assert has_spurious_heading("**Biografia**\n\nTexto biográfico completo.") is True
+    assert has_spurious_heading("Referências\n\nConteúdo final.") is True
+    assert has_spurious_heading("== História ==\n\nParágrafo inicial.") is True
+    assert has_spurious_heading("Resumo\n\nTexto normal em português.") is True
+    assert has_spurious_heading("Este parágrafo comum não possui nenhum cabeçalho solto.") is False
+    assert (
+        has_spurious_heading("- **Fase clara:** ocorre nos tilacoides com absorção de luz.")
+        is False
+    )
+
+    raw_wiki = (
+        "Introdução\n\nPrimeiro parágrafo.\n\n**Biografia**\n\nSegundo parágrafo.\n\nVer também"
+    )
+    stripped = strip_wiki_headings(raw_wiki)
+    assert "Introdução" not in stripped
+    assert "Biografia" not in stripped
+    assert "Ver também" not in stripped
+    assert "Primeiro parágrafo." in stripped
+    assert "Segundo parágrafo." in stripped
+
+
+def test_has_broken_punctuation() -> None:
+    assert has_broken_punctuation("Texto com espaço antes do ponto .") is True
+    assert has_broken_punctuation("Texto com espaço antes da vírgula , aqui.") is True
+    assert has_broken_punctuation("Texto correto, com 1,75 e 1.200 itens.") is False
+
+
+def test_extract_numbers_and_acronyms() -> None:
+    sample = (
+        "O SUS e o IBGE divulgaram em 29/05/2025 que 42% dos servidores HTTP e TCP "
+        "da ONU operam com PIB estável. OS e DE não entram como siglas."
+    )
+    assert extract_numbers(sample) == {"29/05/2025", "42%"}
+    assert extract_acronyms(sample) == {"SUS", "IBGE", "HTTP", "TCP", "ONU", "PIB"}
+
+
+def test_validate_text_block_v2_short_threshold_headings_and_punctuation() -> None:
+    ok_short, reasons_short = validate_text_block(_make_ptbr_text(45))
+    assert ok_short is True
+    assert reasons_short == []
+
+    heading_text = "Resumo\n\n" + _make_ptbr_text(50)
+    ok_heading, reasons_heading = validate_text_block(heading_text)
+    assert ok_heading is False
+    assert "spurious_heading" in reasons_heading
+
+    broken_text = _make_ptbr_text(50)[:-1] + " ."
+    ok_broken, reasons_broken = validate_text_block(broken_text)
+    assert ok_broken is False
+    assert "broken_punctuation" in reasons_broken
+
+
+def test_validate_pair_factual_consistency_numbers_and_acronyms() -> None:
+    ai_base = _make_ptbr_text(55, seed_word="sistema") + " Em 2024 o SUS atendeu 80% das metas."
+    human_ok = _make_ptbr_text(55, seed_word="equipe") + " No ano de 2024 o SUS bateu 80%."
+
+    ok, reasons = validate_pair(ai_base, human_ok)
+    assert ok is True
+    assert reasons == []
+
+    human_bad_num = (
+        _make_ptbr_text(55, seed_word="equipe") + " Em 2024 e 2030 o SUS atingiu 80% e 99%."
+    )
+    ok_num, reasons_num = validate_pair(ai_base, human_bad_num)
+    assert ok_num is False
+    assert any(r.startswith("human_output:hallucinated_numbers:") for r in reasons_num)
+
+    human_bad_acr = (
+        _make_ptbr_text(55, seed_word="equipe") + " Em 2024 o SUS e a ONU cumpriram 80%."
+    )
+    ok_acr, reasons_acr = validate_pair(ai_base, human_bad_acr)
+    assert ok_acr is False
+    assert any(r.startswith("human_output:hallucinated_acronyms:") for r in reasons_acr)
+
+    ok_disabled, _ = validate_pair(ai_base, human_bad_acr, check_factual_consistency=False)
+    assert ok_disabled is True

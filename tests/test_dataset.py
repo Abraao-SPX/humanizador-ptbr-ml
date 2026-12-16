@@ -1,17 +1,22 @@
 """Testes unitários para o módulo ``humanizador.dataset``."""
 
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from humanizador.dataset import (
+    WIKINEWS_PT_API_URL,
+    WIKIPEDIA_PT_API_URL,
     chunk_into_paragraphs,
+    fetch_random_wiki_titles,
+    fetch_wikinews_ptbr_extracts,
     load_jsonl,
     save_jsonl,
     split_train_eval,
     to_conversational_records,
     validate_and_deduplicate_pairs,
 )
-from humanizador.filters import count_words
-from humanizador.prompts import SYSTEM_PROMPT
+from humanizador.filters import count_words, detect_non_ptbr_markers
+from humanizador.prompts import ACTIVITY_REWRITE_PROMPTS, AI_STYLE_PROMPTS, SYSTEM_PROMPT
 
 
 def _sentence_block(prefix: str, repeat: int) -> str:
@@ -127,3 +132,104 @@ def test_sample_pairs_jsonl_is_valid_and_clean() -> None:
     for pair in valid_pairs:
         assert 90 <= count_words(pair["ai_input"]) <= 180
         assert 90 <= count_words(pair["human_output"]) <= 180
+
+
+def test_chunk_into_paragraphs_strips_plain_wiki_headings() -> None:
+    raw = "\n\n".join(
+        [
+            "Biografia",
+            _sentence_block("Trecho um", 4),
+            "**História**",
+            _sentence_block("Trecho dois", 4),
+            "Referências",
+        ]
+    )
+    chunks = chunk_into_paragraphs(raw, min_words=60, max_words=200)
+    assert len(chunks) >= 1
+    for chunk in chunks:
+        assert "Biografia" not in chunk
+        assert "História" not in chunk
+        assert "Referências" not in chunk
+
+
+def test_fetch_wikinews_and_random_wiki_titles() -> None:
+    extract_response = MagicMock()
+    extract_response.json.return_value = {
+        "query": {
+            "pages": {
+                "123": {
+                    "title": "Notícia Teste",
+                    "extract": "Corpo da notícia em português brasileiro.",
+                }
+            }
+        }
+    }
+
+    with patch("humanizador.dataset.requests.get", return_value=extract_response) as mock_get:
+        extracts = fetch_wikinews_ptbr_extracts(["Notícia Teste"])
+
+    assert len(extracts) == 1
+    assert extracts[0]["source"] == "wikinews_ptbr:Notícia Teste"
+    assert extracts[0]["license"] == "CC BY 2.5"
+    assert mock_get.call_args[0][0] == WIKINEWS_PT_API_URL
+
+    random_response = MagicMock()
+    random_response.json.return_value = {
+        "query": {
+            "random": [
+                {"id": 1, "title": "Artigo A"},
+                {"id": 2, "title": "Artigo B"},
+                {"id": 3, "title": "Artigo A"},
+            ]
+        }
+    }
+    with patch("humanizador.dataset.requests.get", return_value=random_response) as mock_rand:
+        titles = fetch_random_wiki_titles(WIKIPEDIA_PT_API_URL, limit=3)
+
+    assert titles == ["Artigo A", "Artigo B"]
+    assert mock_rand.call_args[0][0] == WIKIPEDIA_PT_API_URL
+
+
+def test_prompts_v2_profiles_and_activity_rewrites() -> None:
+    assert len(AI_STYLE_PROMPTS) == 7
+    expected_ai_keys = {
+        "atividade_escolar",
+        "academico",
+        "explicativo",
+        "corporativo",
+        "jornalistico",
+        "email_robotico",
+        "resumo_cliche",
+    }
+    assert set(AI_STYLE_PROMPTS.keys()) == expected_ai_keys
+
+    expected_activity_keys = {
+        "resposta_discursiva",
+        "resumo_aula",
+        "fichamento",
+        "estudo_caso",
+        "paragrafo_tcc",
+    }
+    assert set(ACTIVITY_REWRITE_PROMPTS.keys()) == expected_activity_keys
+
+
+def test_benchmark_ptbr_jsonl_is_valid_and_pure_ptbr() -> None:
+    repo_root = Path(__file__).resolve().parents[1]
+    benchmark_path = repo_root / "data" / "examples" / "benchmark_ptbr.jsonl"
+    records = load_jsonl(benchmark_path)
+    assert len(records) == 20
+
+    school_or_uni = [
+        r for r in records if str(r.get("category", "")).startswith(("escola_", "faculdade_"))
+    ]
+    general = [r for r in records if str(r.get("category", "")).startswith("geral_")]
+    assert len(school_or_uni) == 12
+    assert len(general) == 8
+
+    for record in records:
+        assert "ai_input" in record
+        assert "category" in record
+        assert "expected_style" in record
+        text = str(record["ai_input"])
+        assert count_words(text) >= 40
+        assert detect_non_ptbr_markers(text) == []

@@ -3,10 +3,13 @@
 from unittest.mock import MagicMock, patch
 
 from humanizador.evaluate import (
+    count_ai_cliches,
     detect_repetition_loop,
     evaluate_batch,
     evaluate_single_output,
     extract_numbers,
+    find_hallucinated_acronyms,
+    find_hallucinated_numbers,
     generate_ollama,
     has_think_leak,
 )
@@ -134,3 +137,49 @@ def test_generate_ollama_sends_think_false() -> None:
     assert kwargs["json"]["model"] == "humanizador-ptbr"
     assert kwargs["json"]["stream"] is False
     assert kwargs["json"]["think"] is False
+
+
+def test_count_ai_cliches_and_hallucination_finders() -> None:
+    cliche_text = (
+        "Nesse contexto, cabe destacar que o sistema evoluiu. "
+        "Vale ressaltar que, por conseguinte, torna-se evidente o ganho. Em suma, funcionou."
+    )
+    assert count_ai_cliches(cliche_text) == 6
+    assert count_ai_cliches("O sistema melhorou bastante depois da atualização.") == 0
+
+    ai_input = "Em 2024, o SUS atendeu 80% das metas previstas."
+    model_output = "Em 2024 e 2030, o SUS e a ONU atingiram 80% e 95% das metas."
+    assert find_hallucinated_numbers(ai_input, model_output) == {"2030", "95%"}
+    assert find_hallucinated_acronyms(ai_input, model_output) == {"ONU"}
+
+
+def test_evaluate_single_output_and_batch_v2_hallucination_and_headings() -> None:
+    ai_input = "Em 2024, o SUS registrou queda de 20% nas filas de espera em 10 estados."
+    clean_output = "No ano de 2024, o SUS reduziu em 20% as filas de espera em 10 estados."
+    bad_hallucinated = (
+        "Resumo\n\n"
+        "Nesse contexto, em 2024 e 2029, o SUS e o IBGE reduziram em 20% as filas em 10 estados."
+    )
+
+    bad_result = evaluate_single_output(ai_input, bad_hallucinated)
+    assert bad_result["passed"] is False
+    assert bad_result["hallucinated_numbers"] == ["2029"]
+    assert bad_result["hallucinated_acronyms"] == ["IBGE"]
+    assert bad_result["has_spurious_heading"] is True
+    assert bad_result["ai_cliche_count"] == 1
+    assert "numeros_inventados" in bad_result["issues"]
+    assert "siglas_inventadas" in bad_result["issues"]
+    assert "cabecalho_espurio" in bad_result["issues"]
+
+    summary = evaluate_batch(
+        [
+            {"ai_input": ai_input, "model_output": clean_output},
+            {"ai_input": ai_input, "model_output": bad_hallucinated},
+        ]
+    )
+    assert summary["total"] == 2
+    assert summary["passed"] == 1
+    assert summary["hallucinated_numbers_rate"] == 0.5
+    assert summary["hallucinated_acronyms_rate"] == 0.5
+    assert summary["spurious_heading_rate"] == 0.5
+    assert summary["avg_ai_cliche_count"] == 0.5
