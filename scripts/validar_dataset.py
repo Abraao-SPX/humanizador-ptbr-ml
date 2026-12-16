@@ -149,7 +149,9 @@ def validar_par(
     ia_limpo = limpar_texto(texto_ia)
     hum_limpo = limpar_texto(texto_humano)
 
-    ok_hum, motivo = validar_texto_humano(hum_limpo, min_palavras=min_palavras, max_palavras=max_palavras)
+    ok_hum, motivo = validar_texto_humano(
+        hum_limpo, min_palavras=min_palavras, max_palavras=max_palavras
+    )
     if not ok_hum:
         return False, f"humano_{motivo}"
 
@@ -165,7 +167,9 @@ def validar_par(
     if contem_outro_idioma(ia_limpo):
         return False, "ia_outro_idioma"
 
-    tokens_totais = estimar_tokens(SYSTEM_PROMPT_PTBR) + estimar_tokens(ia_limpo) + estimar_tokens(hum_limpo)
+    tokens_totais = (
+        estimar_tokens(SYSTEM_PROMPT_PTBR) + estimar_tokens(ia_limpo) + estimar_tokens(hum_limpo)
+    )
     if tokens_totais > max_tokens_total:
         return False, f"excede_janela ({tokens_totais} tokens)"
 
@@ -181,7 +185,10 @@ def construir_exemplo_chat(texto_ia: str, texto_humano: str, tom: str = "natural
         "natural": "Reescreva o texto abaixo em Português do Brasil natural e fluido, mantendo todos os fatos:",
         "academico": "Reescreva o texto abaixo em Português do Brasil claro, natural e com tom acadêmico acessível, mantendo todos os fatos:",
         "casual": "Reescreva o texto abaixo em Português do Brasil leve e conversacional, mantendo todos os fatos:",
-    }.get(tom, "Reescreva o texto abaixo em Português do Brasil natural e fluido, mantendo todos os fatos:")
+    }.get(
+        tom,
+        "Reescreva o texto abaixo em Português do Brasil natural e fluido, mantendo todos os fatos:",
+    )
 
     return {
         "messages": [
@@ -290,9 +297,15 @@ def processar_arquivo(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Valida e divide dataset PT-BR em train/eval JSONL.")
-    parser.add_argument("--entrada", type=Path, required=True, help="JSONL com pares brutos (text_input/output).")
-    parser.add_argument("--saida-dir", type=Path, default=Path("data/processed"), help="Diretório de saída.")
+    parser = argparse.ArgumentParser(
+        description="Valida e divide dataset PT-BR em train/eval JSONL."
+    )
+    parser.add_argument(
+        "--entrada", type=Path, required=True, help="JSONL com pares brutos (text_input/output)."
+    )
+    parser.add_argument(
+        "--saida-dir", type=Path, default=Path("data/processed"), help="Diretório de saída."
+    )
     parser.add_argument("--min-palavras", type=int, default=80)
     parser.add_argument("--max-palavras", type=int, default=420)
     parser.add_argument("--max-tokens", type=int, default=1800)

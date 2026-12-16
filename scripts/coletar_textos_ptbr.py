@@ -76,7 +76,10 @@ def coletar_wikipedia(
     coletados = 0
     titulos_vistos: set[str] = set()
 
-    with saida.open("w", encoding="utf-8") as f, tqdm(total=alvo_blocos, desc="Coletando PT-BR") as pbar:
+    with (
+        saida.open("w", encoding="utf-8") as f,
+        tqdm(total=alvo_blocos, desc="Coletando PT-BR") as pbar,
+    ):
         while coletados < alvo_blocos:
             try:
                 paginas = buscar_lote_wikipedia(session, quantidade=20)
@@ -93,8 +96,12 @@ def coletar_wikipedia(
                     continue
                 titulos_vistos.add(titulo)
 
-                for bloco in segmentar_em_blocos(extrato, min_palavras=min_palavras, max_palavras=max_palavras):
-                    ok, _ = validar_texto_humano(bloco, min_palavras=min_palavras, max_palavras=max_palavras)
+                for bloco in segmentar_em_blocos(
+                    extrato, min_palavras=min_palavras, max_palavras=max_palavras
+                ):
+                    ok, _ = validar_texto_humano(
+                        bloco, min_palavras=min_palavras, max_palavras=max_palavras
+                    )
                     if not ok:
                         continue
                     registro = {
@@ -118,7 +125,9 @@ def coletar_wikipedia(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Coleta blocos humanos limpos em PT-BR da Wikipédia.")
+    parser = argparse.ArgumentParser(
+        description="Coleta blocos humanos limpos em PT-BR da Wikipédia."
+    )
     parser.add_argument("--saida", type=Path, default=Path("data/raw/textos_humanos_ptbr.jsonl"))
     parser.add_argument("--alvo", type=int, default=1000, help="Número alvo de blocos limpos.")
     parser.add_argument("--min-palavras", type=int, default=130)

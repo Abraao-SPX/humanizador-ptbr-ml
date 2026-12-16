@@ -33,7 +33,10 @@ def chamar_groq(texto_humano: str, api_key: str, modelo: str = "llama-3.3-70b-ve
         "model": modelo,
         "temperature": 0.6,
         "messages": [
-            {"role": "system", "content": "Você é um assistente de reescrita em Português do Brasil."},
+            {
+                "role": "system",
+                "content": "Você é um assistente de reescrita em Português do Brasil.",
+            },
             {"role": "user", "content": PROMPT_GERAR_ESTILO_IA.format(texto_humano=texto_humano)},
         ],
     }
@@ -47,7 +50,9 @@ def chamar_gemini(texto_humano: str, api_key: str, modelo: str = "gemini-2.5-fla
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
     params = {"key": api_key}
     payload = {
-        "contents": [{"parts": [{"text": PROMPT_GERAR_ESTILO_IA.format(texto_humano=texto_humano)}]}],
+        "contents": [
+            {"parts": [{"text": PROMPT_GERAR_ESTILO_IA.format(texto_humano=texto_humano)}]}
+        ],
         "generationConfig": {"temperature": 0.6},
     }
     resp = requests.post(url, params=params, json=payload, timeout=60)
@@ -139,7 +144,9 @@ def gerar_pares(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Gera pares sintéticos realistas (IA -> Humano PT-BR).")
+    parser = argparse.ArgumentParser(
+        description="Gera pares sintéticos realistas (IA -> Humano PT-BR)."
+    )
     parser.add_argument("--entrada", type=Path, default=Path("data/raw/textos_humanos_ptbr.jsonl"))
     parser.add_argument("--saida", type=Path, default=Path("data/raw/pares_brutos_ptbr.jsonl"))
     parser.add_argument("--provedor", choices=["groq", "gemini"], default="groq")
