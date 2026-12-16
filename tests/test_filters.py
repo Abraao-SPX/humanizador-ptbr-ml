@@ -3,6 +3,7 @@
 from humanizador.filters import (
     clean_text,
     content_hash,
+    count_em_dashes,
     count_words,
     detect_non_ptbr_markers,
     estimate_tokens,
@@ -11,7 +12,9 @@ from humanizador.filters import (
     has_broken_punctuation,
     has_enem_intervention_cliche,
     has_markdown_bullets,
+    has_negation_mismatch,
     has_spurious_heading,
+    max_sentence_words,
     sequence_similarity,
     strip_wiki_headings,
     validate_pair,
@@ -34,7 +37,8 @@ def _make_ptbr_text(word_count: int, seed_word: str = "texto") -> str:
         "coerente",
     ]
     words = [base[i % len(base)] for i in range(word_count)]
-    return " ".join(words) + "."
+    sentences = [" ".join(words[i : i + 10]) + "." for i in range(0, len(words), 10)]
+    return " ".join(sentences)
 
 
 def test_clean_text_removes_html_urls_and_scraping_artifacts() -> None:
@@ -308,3 +312,74 @@ def test_validate_pair_similarity_bounds() -> None:
     ok_default, reasons_default = validate_pair(ai_text, completely_different)
     assert ok_default is True
     assert reasons_default == []
+
+
+def test_has_spurious_heading_generalized_short_lines() -> None:
+    assert has_spurious_heading("Impacto da tecnologia\n\nO setor cresceu em 2025.") is True
+    assert has_spurious_heading("Pontos principais:\nA equipe entregou tudo no prazo.") is True
+    assert has_spurious_heading("Texto curto sem ponto final") is False
+    assert has_spurious_heading("Uma frase curta completa.\n\nOutro parágrafo normal.") is False
+    assert has_spurious_heading("O que mudou?\n\nO desempenho dobrou no trimestre.") is False
+    assert (
+        has_spurious_heading(
+            "Esta linha inicial possui mais de sete palavras sem ponto\nSegundo parágrafo."
+        )
+        is False
+    )
+
+
+def test_max_sentence_words_and_run_on_sentence() -> None:
+    assert max_sentence_words("") == 0
+    assert (
+        max_sentence_words("Curta aqui. Esta segunda frase tem 1.200 itens e oito palavras!") == 10
+    )
+    assert max_sentence_words("Linha um com quatro palavras\nLinha dois com duas") == 5
+
+    run_on = " ".join(["palavra"] * 65) + "."
+    ok, reasons = validate_text_block(run_on, min_words=40, max_words=450, max_sent_words=60)
+    assert ok is False
+    assert "run_on_sentence" in reasons
+
+
+def test_count_em_dashes() -> None:
+    assert count_em_dashes("Texto simples em PT-BR sem travessão.") == 0
+    assert count_em_dashes("Um ponto — importante — para revisar.") == 2
+    assert count_em_dashes("Outro exemplo -- com dois hifens.") == 1
+
+
+def test_has_negation_mismatch() -> None:
+    assert (
+        has_negation_mismatch(
+            "O ataque explora entradas não sanitizadas no formulário.",
+            "O ataque explora entradas sanitizadas no formulário.",
+        )
+        is True
+    )
+    assert (
+        has_negation_mismatch(
+            "O ataque explora entradas não sanitizadas no formulário.",
+            "O ataque explora entradas sem sanitização no formulário.",
+        )
+        is False
+    )
+    assert (
+        has_negation_mismatch(
+            "O ataque explora entradas não sanitizadas no formulário.",
+            "O ataque explora entradas que não foram sanitizadas no formulário.",
+        )
+        is False
+    )
+    assert (
+        has_negation_mismatch(
+            "O servidor armazenava dados sem criptografia.",
+            "O servidor armazenava dados com criptografia.",
+        )
+        is True
+    )
+    assert (
+        has_negation_mismatch(
+            "O servidor armazenava dados sem criptografia.",
+            "O servidor nunca aplicava criptografia nos dados.",
+        )
+        is False
+    )

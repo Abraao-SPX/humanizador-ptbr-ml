@@ -237,3 +237,57 @@ def test_evaluate_v3_similarity_burstiness_and_markdown_bullets() -> None:
     assert empty_summary["avg_sequence_similarity"] == 0.0
     assert empty_summary["avg_sentence_length_std"] == 0.0
     assert empty_summary["markdown_bullets_rate"] == 0.0
+    assert empty_summary["avg_max_sentence_words"] == 0.0
+    assert empty_summary["avg_em_dash_count"] == 0.0
+    assert empty_summary["negation_mismatch_rate"] == 0.0
+
+
+def test_count_ai_cliches_v4_expanded_list() -> None:
+    text = (
+        "No cenário atual e no mundo acelerado, uma solução robusta com design robusto "
+        "pode alavancar e potencializar o dinamismo e a sinergia. "
+        "Em contrapartida, cabe elucidar o panorama preconizado."
+    )
+    assert count_ai_cliches(text) == 12
+
+
+def test_evaluate_v4_negation_long_sentence_em_dash_and_temperature() -> None:
+    ai_input = "O sistema bloqueia entradas não sanitizadas e opera com latência estável."
+    inverted_output = "O sistema bloqueia entradas sanitizadas — mantendo — latência estável."
+
+    inv_res = evaluate_single_output(ai_input, inverted_output)
+    assert inv_res["passed"] is False
+    assert inv_res["has_negation_mismatch"] is True
+    assert inv_res["em_dash_count"] == 2
+    assert "inversao_negacao" in inv_res["issues"]
+
+    long_sentence = " ".join(["sistema"] * 70) + "."
+    long_res = evaluate_single_output(long_sentence, long_sentence)
+    assert long_res["passed"] is False
+    assert long_res["max_sentence_words"] == 70
+    assert "frase_muito_longa" in long_res["issues"]
+
+    summary = evaluate_batch(
+        [
+            {"ai_input": ai_input, "model_output": inverted_output},
+            {
+                "ai_input": ai_input,
+                "model_output": "O sistema bloqueia entradas sem sanitização e mantém latência estável.",
+            },
+        ]
+    )
+    assert summary["negation_mismatch_rate"] == 0.5
+    assert summary["avg_em_dash_count"] == 1.0
+    assert summary["avg_max_sentence_words"] > 0.0
+
+    mock_response = MagicMock()
+    mock_response.json.return_value = {"message": {"content": "Texto final."}}
+    with patch("humanizador.evaluate.requests.post", return_value=mock_response) as mock_post:
+        generate_ollama("Entrada.", model="humanizador-ptbr", temperature=0.85)
+    _, kwargs = mock_post.call_args
+    assert kwargs["json"]["options"] == {"temperature": 0.85}
+
+    with patch("humanizador.evaluate.requests.post", return_value=mock_response) as mock_post_no_t:
+        generate_ollama("Entrada.", model="humanizador-ptbr")
+    _, kwargs_no_t = mock_post_no_t.call_args
+    assert "options" not in kwargs_no_t["json"]
