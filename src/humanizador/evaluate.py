@@ -1,6 +1,7 @@
 """Avaliação automática de qualidade, loops e preservação factual das saídas."""
 
 import re
+import statistics
 from collections import Counter
 from typing import Any
 
@@ -13,11 +14,14 @@ from humanizador.filters import (
     detect_non_ptbr_markers,
     extract_acronyms,
     extract_numbers,
+    has_markdown_bullets,
     has_spurious_heading,
+    sequence_similarity,
 )
 from humanizador.prompts import build_inference_messages
 
 _TOKEN_RE = re.compile(r"\b\w+\b", re.UNICODE)
+_SENTENCE_SPLIT_RE = re.compile(r"[.!?]+(?:\s+|$)")
 _THINK_TAG_RE = re.compile(r"</?think>", re.IGNORECASE)
 _AI_CLICHES: tuple[str, ...] = (
     "nesse contexto",
@@ -75,6 +79,18 @@ def count_ai_cliches(text: str) -> int:
     return sum(len(pattern.findall(text)) for pattern in _AI_CLICHE_PATTERNS)
 
 
+def sentence_length_std(text: str) -> float:
+    """Calcula o desvio padrão populacional de palavras por frase (burstiness)."""
+    stripped = text.strip()
+    if not stripped:
+        return 0.0
+    sentences = [segment.strip() for segment in _SENTENCE_SPLIT_RE.split(stripped)]
+    word_counts = [count_words(sentence) for sentence in sentences if count_words(sentence) > 0]
+    if len(word_counts) < 2:
+        return 0.0
+    return float(statistics.pstdev(word_counts))
+
+
 def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
     """Avalia uma única reescrita quanto a idioma, loops, proporção, alucinação e clichês."""
     issues: list[str] = []
@@ -87,7 +103,10 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
     hallucinated_numbers = sorted(find_hallucinated_numbers(cleaned_input, cleaned_output))
     hallucinated_acronyms = sorted(find_hallucinated_acronyms(cleaned_input, cleaned_output))
     spurious_heading = has_spurious_heading(cleaned_output)
+    markdown_bullets = has_markdown_bullets(cleaned_output)
     ai_cliche_count = count_ai_cliches(cleaned_output)
+    sim_score = round(sequence_similarity(cleaned_input, cleaned_output), 3)
+    burstiness = round(sentence_length_std(cleaned_output), 2)
 
     input_words = count_words(cleaned_input)
     output_words = count_words(cleaned_output)
@@ -115,6 +134,8 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         issues.append("siglas_inventadas")
     if spurious_heading:
         issues.append("cabecalho_espurio")
+    if markdown_bullets:
+        issues.append("listas_markdown_nao_convertidas")
     if input_words > 0 and (length_ratio < MIN_LENGTH_RATIO or length_ratio > MAX_LENGTH_RATIO):
         issues.append(f"length_ratio_out_of_range:{length_ratio:.3f}")
     if input_numbers and numbers_preserved_ratio < MIN_NUMBERS_PRESERVED_RATIO:
@@ -128,9 +149,12 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         "hallucinated_numbers": hallucinated_numbers,
         "hallucinated_acronyms": hallucinated_acronyms,
         "has_spurious_heading": spurious_heading,
+        "has_markdown_bullets": markdown_bullets,
         "ai_cliche_count": ai_cliche_count,
         "length_ratio": length_ratio,
         "numbers_preserved_ratio": numbers_preserved_ratio,
+        "sequence_similarity": sim_score,
+        "sentence_length_std": burstiness,
         "issues": issues,
     }
 
@@ -150,7 +174,10 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
             "hallucinated_numbers_rate": 0.0,
             "hallucinated_acronyms_rate": 0.0,
             "spurious_heading_rate": 0.0,
+            "markdown_bullets_rate": 0.0,
             "avg_ai_cliche_count": 0.0,
+            "avg_sequence_similarity": 0.0,
+            "avg_sentence_length_std": 0.0,
             "details": [],
         }
 
@@ -171,6 +198,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
     hallucinated_numbers_count = sum(1 for item in details if item["hallucinated_numbers"])
     hallucinated_acronyms_count = sum(1 for item in details if item["hallucinated_acronyms"])
     spurious_heading_count = sum(1 for item in details if item["has_spurious_heading"])
+    markdown_bullets_count = sum(1 for item in details if item["has_markdown_bullets"])
     avg_length_ratio = round(
         sum(float(item["length_ratio"]) for item in details) / total,
         3,
@@ -182,6 +210,14 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
     avg_ai_cliche_count = round(
         sum(int(item["ai_cliche_count"]) for item in details) / total,
         3,
+    )
+    avg_sequence_similarity = round(
+        sum(float(item["sequence_similarity"]) for item in details) / total,
+        3,
+    )
+    avg_sentence_length_std = round(
+        sum(float(item["sentence_length_std"]) for item in details) / total,
+        2,
     )
 
     return {
@@ -196,7 +232,10 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         "hallucinated_numbers_rate": round(hallucinated_numbers_count / total, 3),
         "hallucinated_acronyms_rate": round(hallucinated_acronyms_count / total, 3),
         "spurious_heading_rate": round(spurious_heading_count / total, 3),
+        "markdown_bullets_rate": round(markdown_bullets_count / total, 3),
         "avg_ai_cliche_count": avg_ai_cliche_count,
+        "avg_sequence_similarity": avg_sequence_similarity,
+        "avg_sentence_length_std": avg_sentence_length_std,
         "details": details,
     }
 

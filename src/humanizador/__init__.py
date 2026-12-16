@@ -24,6 +24,7 @@ from humanizador.evaluate import (
     find_hallucinated_numbers,
     generate_ollama,
     has_think_leak,
+    sentence_length_std,
 )
 from humanizador.filters import (
     clean_text,
@@ -34,23 +35,28 @@ from humanizador.filters import (
     extract_acronyms,
     extract_numbers,
     has_broken_punctuation,
+    has_enem_intervention_cliche,
+    has_markdown_bullets,
     has_spurious_heading,
+    sequence_similarity,
     strip_wiki_headings,
     validate_pair,
     validate_text_block,
 )
 from humanizador.prompts import (
     ACTIVITY_REWRITE_PROMPTS,
+    AI_STRUCTURAL_REWRITE_PROMPTS,
     AI_STYLE_PROMPTS,
     SYSTEM_PROMPT,
     build_inference_messages,
     build_training_messages,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "ACTIVITY_REWRITE_PROMPTS",
+    "AI_STRUCTURAL_REWRITE_PROMPTS",
     "AI_STYLE_PROMPTS",
     "DatasetReport",
     "SYSTEM_PROMPT",
@@ -79,10 +85,14 @@ __all__ = [
     "find_hallucinated_numbers",
     "generate_ollama",
     "has_broken_punctuation",
+    "has_enem_intervention_cliche",
+    "has_markdown_bullets",
     "has_spurious_heading",
     "has_think_leak",
     "load_jsonl",
     "save_jsonl",
+    "sentence_length_std",
+    "sequence_similarity",
     "split_train_eval",
     "strip_wiki_headings",
     "to_conversational_records",

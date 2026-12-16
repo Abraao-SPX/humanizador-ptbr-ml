@@ -301,6 +301,8 @@ def validate_and_deduplicate_pairs(
     max_words: int = 450,
     max_total_tokens: int = 1800,
     check_factual_consistency: bool = True,
+    min_similarity: float = 0.0,
+    max_similarity: float = 1.0,
 ) -> tuple[list[dict[str, Any]], DatasetReport]:
     """Limpa, valida e deduplica pares por hash do texto humano."""
     valid_pairs: list[dict[str, Any]] = []
@@ -327,6 +329,8 @@ def validate_and_deduplicate_pairs(
             max_words=max_words,
             max_total_tokens=max_total_tokens,
             check_factual_consistency=check_factual_consistency,
+            min_similarity=min_similarity,
+            max_similarity=max_similarity,
         )
         if not ok:
             rejected_records += 1

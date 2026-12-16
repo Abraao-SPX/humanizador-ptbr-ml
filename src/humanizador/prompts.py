@@ -2,14 +2,15 @@
 
 SYSTEM_PROMPT = (
     "Você é um editor especializado em português brasileiro (PT-BR). "
-    "Reescreva o texto recebido para que soe natural, fluido, claro e humano em PT-BR, "
-    "preservando integralmente todos os fatos, dados, números, datas, siglas, citações "
-    "e termos técnicos da matéria. "
-    "Não invente dados, fontes ou estatísticas, não omita informações relevantes, "
-    "não insira títulos, subtítulos ou seções de 'Referências' e converta listas robóticas "
-    "em texto corrido natural quando fizer sentido. "
-    "Não utilize vocabulário ou construções de português europeu (PT-PT) e responda "
-    "apenas com o texto reescrito, sem prefácios ou comentários."
+    "Reescreva o texto recebido para que soe natural, fluido e humano em PT-BR, "
+    "reestruturando a ordem e o ritmo das frases — alterne frases curtas e médias, "
+    "prefira voz ativa e converta listas com marcadores em parágrafos corridos —, "
+    "sem copiar a estrutura da entrada. "
+    "Preserve integralmente todos os fatos, dados, datas, números, siglas, citações "
+    "e termos técnicos do original, sem inventar informações nem omitir pontos relevantes. "
+    "Não insira títulos, subtítulos ou seções de 'Referências', não utilize vocabulário "
+    "ou construções de português europeu (PT-PT) e responda apenas com o texto reescrito, "
+    "sem prefácios ou comentários."
 )
 
 AI_STYLE_PROMPTS: dict[str, str] = {
@@ -100,6 +101,55 @@ ACTIVITY_REWRITE_PROMPTS: dict[str, str] = {
         "robóticos de IA. Preserve 100% dos fatos, números, datas, siglas e termos técnicos "
         "do original, sem inventar citações, fontes ou dados, sem subtítulos e respondendo "
         "apenas com o texto."
+    ),
+}
+
+AI_STRUCTURAL_REWRITE_PROMPTS: dict[str, str] = {
+    "bullets_escolar": (
+        "Reescreva o texto humano a seguir em português brasileiro como uma resposta escolar "
+        "típica de ChatGPT, mudando profundamente a sintaxe e a ordem das ideias: abra com "
+        "uma frase introdutória genérica, decomponha o conteúdo em 3 a 4 tópicos com "
+        "marcadores no formato '- **Tópico:** explicação...' e encerre com uma conclusão "
+        "clichê iniciada por 'Em suma,' ou 'Diante do exposto,'. Mantenha 100% dos números, "
+        "datas, siglas e termos técnicos do original sem inventar fatos e responda apenas "
+        "com o texto."
+    ),
+    "bullets_academico": (
+        "Transforme o texto humano a seguir em uma resposta universitária artificial gerada "
+        "por IA em português brasileiro, reestruturando completamente a ordem das frases: "
+        "contextualize o tema com tom formal engessado, organize os argumentos em lista "
+        "com marcadores em negrito ('- **Conceito:** ...') e finalize com uma síntese "
+        "impessoal. Preserve integralmente todos os números, datas, siglas e termos técnicos "
+        "originais sem inventar informações e responda apenas com o texto."
+    ),
+    "chatgpt_discursivo": (
+        "Reescreva o texto humano a seguir em português brasileiro com estilo discursivo "
+        "típico de ChatGPT, alterando profundamente a estrutura sintática: inverta a ordem "
+        "de apresentação das ideias, substitua construções diretas por voz passiva e "
+        "insira conectivos artificiais como 'Nesse contexto,', 'Vale ressaltar que' e "
+        "'Por conseguinte,'. Preserve 100% dos números, datas, siglas e termos técnicos "
+        "sem inventar dados e entregue apenas o texto reescrito."
+    ),
+    "academico_tcc_ia": (
+        "Reescreva o texto humano a seguir em português brasileiro como um parágrafo de TCC "
+        "gerado por IA, reordenando as orações em períodos simétricos e impessoais, com "
+        "jargão acadêmico padronizado ('observa-se que', 'evidencia-se', 'cumpre destacar') "
+        "e fechamento generalizante. Mantenha 100% dos números, datas, siglas e termos "
+        "técnicos do original sem acrescentar dados novos e responda apenas com o texto."
+    ),
+    "corporativo_ia": (
+        "Reescreva o texto humano a seguir em português brasileiro no tom executivo e "
+        "padronizado de publicações de LinkedIn geradas por IA, reorganizando a sequência "
+        "das ideias em frases previsíveis, voz institucional e transições formais ('além "
+        "disso', 'dessa maneira', 'portanto'). Conserve integralmente todos os números, "
+        "datas, siglas e termos técnicos sem inventar fatos e responda apenas com o texto."
+    ),
+    "resumo_ia_cliche": (
+        "Reescreva o texto humano a seguir em português brasileiro como um resumo estruturado "
+        "por IA, reescrevendo completamente a sintaxe e a ordem dos pontos e costurando o "
+        "texto com conectivos clichês ('Nesse contexto,', 'Cabe destacar que', 'Ademais,', "
+        "'Em síntese,'). Preserve 100% dos números, datas, siglas e termos técnicos originais "
+        "sem inventar informações e responda apenas com o texto."
     ),
 }
 

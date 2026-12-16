@@ -1,5 +1,6 @@
 """Limpeza textual, detecção de marcadores fora do PT-BR e validação de pares."""
 
+import difflib
 import hashlib
 import html
 import re
@@ -22,6 +23,23 @@ _BROKEN_PUNCT_RE = re.compile(r"[ \t]+[.,](?!\d)")
 _BOLD_LINE_RE = re.compile(r"^\*\*[^*]+\*\*$")
 _WIKI_SECTION_RE = re.compile(r"^=+\s*.+?\s*=+$")
 _MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}\s+.+$")
+_MARKDOWN_BULLET_RE = re.compile(r"^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)\S", re.MULTILINE)
+
+_ENEM_INTERVENTION_CLICHES: tuple[str, ...] = (
+    "proposta de intervenção",
+    "cabe ao ministério",
+    "portanto, medidas são necessárias",
+    "em suma, urge que",
+    "detalhamento da ação",
+    "urge, portanto, que",
+    "medidas são necessárias para mitigar",
+    "medidas são necessárias para combater",
+    "cabe ao governo federal, por meio",
+    "a fim de mitigar essa problemática",
+)
+_ENEM_INTERVENTION_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(rf"\b{re.escape(phrase)}\b", re.IGNORECASE) for phrase in _ENEM_INTERVENTION_CLICHES
+)
 
 _SPURIOUS_HEADING_TITLES: frozenset[str] = frozenset(
     {
@@ -244,6 +262,25 @@ def has_broken_punctuation(text: str) -> bool:
     return bool(_BROKEN_PUNCT_RE.search(text))
 
 
+def sequence_similarity(text_a: str, text_b: str) -> float:
+    """Calcula a similaridade de sequência de palavras entre dois textos (0.0 a 1.0)."""
+    tokens_a = _WORD_RE.findall(text_a.lower())
+    tokens_b = _WORD_RE.findall(text_b.lower())
+    if not tokens_a or not tokens_b:
+        return 0.0
+    return difflib.SequenceMatcher(None, tokens_a, tokens_b).ratio()
+
+
+def has_markdown_bullets(text: str) -> bool:
+    """Detecta linhas com marcadores de lista markdown (``- ``, ``* ``, ``• ``, ``1. ``)."""
+    return bool(_MARKDOWN_BULLET_RE.search(text))
+
+
+def has_enem_intervention_cliche(text: str) -> bool:
+    """Detecta expressões típicas de conclusão/proposta de intervenção do ENEM."""
+    return any(pattern.search(text) for pattern in _ENEM_INTERVENTION_PATTERNS)
+
+
 def extract_numbers(text: str) -> set[str]:
     """Extrai números, datas e percentuais do texto para checagem factual."""
     return set(_NUMBER_RE.findall(text))
@@ -291,6 +328,8 @@ def validate_pair(
     max_words: int = 450,
     max_total_tokens: int = 1800,
     check_factual_consistency: bool = True,
+    min_similarity: float = 0.0,
+    max_similarity: float = 1.0,
 ) -> tuple[bool, list[str]]:
     """Valida um par (ai_input, human_output) para treino de humanização em PT-BR."""
     reasons: list[str] = []
@@ -336,6 +375,13 @@ def validate_pair(
                 reasons.append(
                     f"human_output:hallucinated_acronyms:{','.join(hallucinated_acronyms)}"
                 )
+
+        if min_similarity > 0.0 or max_similarity < 1.0:
+            sim = sequence_similarity(ai_input, human_output)
+            if min_similarity > 0.0 and sim < min_similarity:
+                reasons.append("off_topic_too_different")
+            if max_similarity < 1.0 and sim > max_similarity:
+                reasons.append("too_similar_copy_paste")
 
     total_tokens = estimate_tokens(ai_input) + estimate_tokens(human_output)
     if total_tokens > max_total_tokens:
