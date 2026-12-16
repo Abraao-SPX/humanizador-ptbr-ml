@@ -4,7 +4,9 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Abraao-SPX/humanizador-ptbr-ml/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
 
-Pipeline open source de **curadoria de dados, validação, fine-tuning e avaliação** de modelos de linguagem (LLMs) para **reescrita natural e humanização de textos em Português Brasileiro (PT-BR)**, baseado em **`Qwen2.5-7B-Instruct` + Unsloth + Google Colab Pro + Ollama**.
+Pipeline open source de **curadoria de dados, validação, fine-tuning e avaliação** de modelos de linguagem (LLMs) para **reescrita natural e humanização de textos em Português Brasileiro (PT-BR)**, baseado em **`Qwen3-8B`** (`unsloth/Qwen3-8B`, com opção leve `unsloth/Qwen3-4B`) + **Unsloth + Google Colab Pro + Ollama**.
+
+O pipeline utiliza o **`Qwen3`** em modo **`non-thinking`** (`enable_thinking=False` no treino/chat template e `"think": false` no Ollama), garantindo respostas diretas e naturais em PT-BR sem blocos de raciocínio `<think>...</think>`.
 
 ---
 
@@ -14,7 +16,7 @@ Treinar um modelo local de reescrita/humanização em PT-BR costuma falhar pelos
 
 - **Ruído de scraping e baixa qualidade textual**: textos cheios de artefatos de HTML, listas quebradas, traduções literais ou trechos fora de domínio degradam a fluidez do modelo.
 - **Overfitting em poucos exemplos sintéticos**: repetir padrões rígidos gera textos artificiais, com perda de fidelidade semântica e alucinações.
-- **Chat template incorreto**: formatar prompts fora do template nativo do modelo base (`Qwen2.5-7B-Instruct`) causa respostas truncadas, repetição de tokens de parada ou queda drástica de qualidade na inferência.
+- **Chat template incorreto e vazamento de `<think>`**: formatar prompts fora do template nativo do modelo base (`Qwen3-8B` / `Qwen3-4B`) ou não desativar o modo de raciocínio (`enable_thinking=False`) causa respostas truncadas, blocos `<think>` indesejados, repetição de tokens de parada ou queda drástica de qualidade na inferência.
 - **Cálculo de loss sobre a entrada**: aplicar loss tanto no prompt/entrada quanto na resposta faz o modelo desperdiçar capacidade memorizando instruções em vez de focar exclusivamente na geração humanizada (`train_on_responses_only`).
 
 O **humanizador-ptbr-ml** organiza o fluxo ponta a ponta com scripts reproduzíveis, validação automática de datasets e métricas objetivas antes e depois do fine-tuning.
@@ -31,6 +33,11 @@ humanizador-ptbr-ml/
 ├── data/
 │   └── examples/
 │       └── sample_pairs.jsonl      # Amostra versionada no formato de treino/validação
+├── notebooks/
+│   ├── 01_gerar_dataset_colab_pro.ipynb   # Geração sintética de pares em lote (vLLM + Qwen3-14B)
+│   └── 02_treinar_unsloth_colab_pro.ipynb # Fine-tuning Qwen3-8B/4B com Unsloth + exportação GGUF
+├── ollama/
+│   └── Modelfile                   # Configuração pronta para criar o modelo local no Ollama
 ├── scripts/
 │   ├── prepare_human_corpus.py     # Limpeza e preparação de corpus humano em PT-BR
 │   ├── validate_dataset.py         # Validação de schema, qualidade e estatísticas do JSONL
@@ -113,6 +120,33 @@ python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --olla
 
 ---
 
+## Treinamento no Google Colab Pro (L4/A100)
+
+O treinamento foi desenhado para GPUs **NVIDIA L4 (24 GB)** ou **A100 (40/80 GB)** no Google Colab Pro:
+
+1. **Gerar o dataset de pares (`notebooks/01_gerar_dataset_colab_pro.ipynb`)**:
+   - Abra o notebook no Colab Pro com GPU L4/A100.
+   - Use **vLLM + `Qwen3-14B`** (em modo `non-thinking`) para gerar reescritas sintéticas com estilo de IA a partir do corpus humano PT-BR preparado com `prepare_human_corpus.py`.
+   - Valide e exporte os splits (`train.jsonl` e `eval.jsonl`) com `scripts/validate_dataset.py`.
+
+2. **Treinar e exportar para GGUF (`notebooks/02_treinar_unsloth_colab_pro.ipynb`)**:
+   - Carregue **`unsloth/Qwen3-8B`** (ou a opção mais leve **`unsloth/Qwen3-4B`**) em **`bf16`** com **Unsloth** e **LoRA `r=32`**.
+   - Aplique o chat template nativo do Qwen3 com **`enable_thinking=False`** (`non-thinking`) e **`train_on_responses_only`** para calcular loss apenas sobre a saída humanizada.
+   - Exporte o modelo final em **GGUF (`q4_k_m`)** pronto para uso local no Ollama.
+
+---
+
+## Inferência Local com Ollama
+
+Com o arquivo `.gguf` exportado posicionado conforme o `ollama/Modelfile`, crie o modelo local e valide as saídas com a CLI de avaliação (que envia `"think": false` automaticamente ao `/api/chat` e verifica vazamento de tags `<think>`):
+
+```bash
+ollama create humanizador-ptbr -f ollama/Modelfile
+python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --ollama-model humanizador-ptbr
+```
+
+---
+
 ## Testes e Lint
 
 Execute os mesmos checks configurados no CI antes de enviar contribuições:
@@ -129,8 +163,8 @@ pytest -v
 
 - [x] **Fase 1**: Estrutura base do repositório open source, licença Apache 2.0, políticas de contribuição/segurança e CI (Ruff + Pytest + Gitleaks).
 - [x] **Fase 2**: Biblioteca `src/humanizador`, scripts de preparação/validação/avaliação, exemplos de dataset e testes unitários.
-- [ ] **Fase 3**: Notebooks reproduzíveis para **Google Colab Pro** com **Unsloth** + **`Qwen2.5-7B-Instruct`** (QLoRA, chat template nativo, `train_on_responses_only` e exportação GGUF).
-- [ ] **Fase 4**: **`Modelfile`** otimizado para **Ollama**, guia de inferência local e benchmark comparativo pré/pós fine-tuning.
+- [x] **Fase 3**: Notebooks reproduzíveis para **Google Colab Pro** com **vLLM + Qwen3-14B** (geração de pares) e **Unsloth + `Qwen3-8B`/`Qwen3-4B`** (`bf16`, LoRA `r=32`, modo `non-thinking`, `train_on_responses_only` e exportação GGUF `q4_k_m`).
+- [x] **Fase 4**: **`Modelfile`** otimizado para **Ollama**, suporte nativo a Qwen3 (`"think": false` e detecção de vazamento `<think>`) e guia de inferência/avaliação local.
 
 ---
 

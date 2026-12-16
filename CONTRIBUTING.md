@@ -25,7 +25,7 @@ Contribuições são muito bem-vindas! Este projeto segue boas práticas de enge
 Utilizamos **Conventional Commits** em português (`pt-BR`), com commits pequenos e atômicos:
 
 - `feat(dataset): adiciona filtro de marcadores PT-PT`
-- `fix(notebook): ajusta stop tokens do chat template Qwen2.5`
+- `fix(notebook): ajusta modo non-thinking do chat template Qwen3`
 - `test(dataset): cobre remoção de entidades HTML`
 - `docs: atualiza instruções de execução no Colab Pro`
 - `ci: adiciona verificação de secret scanning`
