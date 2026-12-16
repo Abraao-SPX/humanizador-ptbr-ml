@@ -1,7 +1,7 @@
 # humanizador-ptbr-ml
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/vanytas/humanizador-ptbr-ml/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/Abraao-SPX/humanizador-ptbr-ml/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
 
 Pipeline open source de **curadoria de dados, validação, fine-tuning e avaliação** de modelos de linguagem (LLMs) para **reescrita natural e humanização de textos em Português Brasileiro (PT-BR)**, baseado em **`Qwen2.5-7B-Instruct` + Unsloth + Google Colab Pro + Ollama**.
@@ -54,7 +54,7 @@ humanizador-ptbr-ml/
 Requer **Python 3.10+**.
 
 ```bash
-git clone https://github.com/vanytas/humanizador-ptbr-ml.git
+git clone https://github.com/Abraao-SPX/humanizador-ptbr-ml.git
 cd humanizador-ptbr-ml
 
 python -m venv .venv
