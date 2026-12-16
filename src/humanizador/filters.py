@@ -24,6 +24,42 @@ _BOLD_LINE_RE = re.compile(r"^\*\*[^*]+\*\*$")
 _WIKI_SECTION_RE = re.compile(r"^=+\s*.+?\s*=+$")
 _MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}\s+.+$")
 _MARKDOWN_BULLET_RE = re.compile(r"^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)\S", re.MULTILINE)
+_SENTENCE_BREAK_RE = re.compile(r"(?:[.!?]+(?:\s+|$)|\n+)")
+_EM_DASH_RE = re.compile(r"—| -- ")
+_INPUT_NEGATION_TRIGGERS: frozenset[str] = frozenset({"não", "nao", "sem"})
+_OUTPUT_NEGATION_MARKERS: frozenset[str] = frozenset({"não", "nao", "sem", "nunca", "jamais"})
+_NEGATION_AUX_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "dever",
+        "devem",
+        "devia",
+        "estao",
+        "estar",
+        "estava",
+        "estão",
+        "fazer",
+        "ficar",
+        "foram",
+        "fosse",
+        "fossem",
+        "haver",
+        "havia",
+        "haviam",
+        "podem",
+        "poder",
+        "podia",
+        "sejam",
+        "sendo",
+        "serao",
+        "seria",
+        "serão",
+        "tendo",
+        "tenha",
+        "tenham",
+        "tinha",
+        "tinham",
+    }
+)
 
 _ENEM_INTERVENTION_CLICHES: tuple[str, ...] = (
     "proposta de intervenção",
@@ -245,8 +281,73 @@ def _is_spurious_heading_line(line: str) -> bool:
 
 
 def has_spurious_heading(text: str) -> bool:
-    """Detecta cabeçalhos espúrios de seção/Wikipédia ou linhas isoladas em negrito."""
-    return any(_is_spurious_heading_line(line) for line in text.splitlines())
+    """Detecta cabeçalhos espúrios de seção/Wikipédia ou linhas curtas isoladas de título."""
+    lines = text.splitlines()
+    if any(_is_spurious_heading_line(line) for line in lines):
+        return True
+
+    if len(lines) < 2:
+        return False
+
+    for idx, line in enumerate(lines[:-1]):
+        stripped = line.strip()
+        if not stripped or _MARKDOWN_BULLET_RE.match(stripped):
+            continue
+        if not any(next_line.strip() for next_line in lines[idx + 1 :]):
+            continue
+        if stripped[-1] in ".!?":
+            continue
+        plain = re.sub(r"^[#=*_\s]+|[#=*_\s:]+$", "", stripped).strip()
+        if 1 <= count_words(plain) <= 7:
+            return True
+
+    return False
+
+
+def max_sentence_words(text: str) -> int:
+    """Retorna a contagem de palavras da maior frase do texto."""
+    stripped = text.strip()
+    if not stripped:
+        return 0
+    segments = _SENTENCE_BREAK_RE.split(stripped)
+    return max((count_words(segment) for segment in segments), default=0)
+
+
+def count_em_dashes(text: str) -> int:
+    """Conta ocorrências de travessão (``—`` ou `` -- ``) no texto."""
+    return len(_EM_DASH_RE.findall(text))
+
+
+def has_negation_mismatch(ai_input: str, model_output: str) -> bool:
+    """Detecta perda de negação técnica clara (``não/sem + palavra``) na saída."""
+    in_tokens = _WORD_RE.findall(ai_input.lower())
+    out_tokens = _WORD_RE.findall(model_output.lower())
+    if not in_tokens or not out_tokens:
+        return False
+
+    occurrences: dict[str, list[bool]] = {}
+    for idx, token in enumerate(in_tokens):
+        if len(token) < 5 or not token.isalpha() or token in _NEGATION_AUX_STOPWORDS:
+            continue
+        is_negated = idx > 0 and in_tokens[idx - 1] in _INPUT_NEGATION_TRIGGERS
+        occurrences.setdefault(token, []).append(is_negated)
+
+    strictly_negated = {word for word, flags in occurrences.items() if flags and all(flags)}
+    if not strictly_negated:
+        return False
+
+    for idx, token in enumerate(out_tokens):
+        if token not in strictly_negated:
+            continue
+        window = out_tokens[max(0, idx - 3) : idx]
+        has_neg = any(
+            prev in _OUTPUT_NEGATION_MARKERS or (prev.startswith("in") and len(prev) >= 4)
+            for prev in window
+        )
+        if not has_neg:
+            return True
+
+    return False
 
 
 def strip_wiki_headings(text: str) -> str:
@@ -295,6 +396,7 @@ def validate_text_block(
     text: str,
     min_words: int = 40,
     max_words: int = 450,
+    max_sent_words: int = 60,
 ) -> tuple[bool, list[str]]:
     """Valida um bloco textual individual quanto a tamanho, estrutura e PT-BR."""
     reasons: list[str] = []
@@ -317,6 +419,9 @@ def validate_text_block(
 
     if has_broken_punctuation(stripped):
         reasons.append("broken_punctuation")
+
+    if max_sentence_words(stripped) > max_sent_words:
+        reasons.append("run_on_sentence")
 
     return len(reasons) == 0, reasons
 

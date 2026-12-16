@@ -10,12 +10,15 @@ import requests
 from humanizador.filters import (
     MAX_LENGTH_RATIO,
     MIN_LENGTH_RATIO,
+    count_em_dashes,
     count_words,
     detect_non_ptbr_markers,
     extract_acronyms,
     extract_numbers,
     has_markdown_bullets,
+    has_negation_mismatch,
     has_spurious_heading,
+    max_sentence_words,
     sequence_similarity,
 )
 from humanizador.prompts import build_inference_messages
@@ -34,11 +37,24 @@ _AI_CLICHES: tuple[str, ...] = (
     "além disso, é importante",
     "por conseguinte",
     "torna-se evidente",
+    "no cenário atual",
+    "no mundo acelerado",
+    "robusto",
+    "robusta",
+    "alavancar",
+    "elucidar",
+    "panorama",
+    "dinamismo",
+    "sinergia",
+    "potencializar",
+    "preconizado",
+    "em contrapartida",
 )
 _AI_CLICHE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(rf"\b{re.escape(cliche)}\b", re.IGNORECASE) for cliche in _AI_CLICHES
 )
 MIN_NUMBERS_PRESERVED_RATIO = 0.8
+MAX_OUTPUT_SENTENCE_WORDS = 65
 
 
 def has_think_leak(text: str) -> bool:
@@ -107,6 +123,9 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
     ai_cliche_count = count_ai_cliches(cleaned_output)
     sim_score = round(sequence_similarity(cleaned_input, cleaned_output), 3)
     burstiness = round(sentence_length_std(cleaned_output), 2)
+    longest_sentence = max_sentence_words(cleaned_output)
+    em_dash_count = count_em_dashes(cleaned_output)
+    negation_mismatch = has_negation_mismatch(cleaned_input, cleaned_output)
 
     input_words = count_words(cleaned_input)
     output_words = count_words(cleaned_output)
@@ -136,6 +155,10 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         issues.append("cabecalho_espurio")
     if markdown_bullets:
         issues.append("listas_markdown_nao_convertidas")
+    if negation_mismatch:
+        issues.append("inversao_negacao")
+    if longest_sentence > MAX_OUTPUT_SENTENCE_WORDS:
+        issues.append("frase_muito_longa")
     if input_words > 0 and (length_ratio < MIN_LENGTH_RATIO or length_ratio > MAX_LENGTH_RATIO):
         issues.append(f"length_ratio_out_of_range:{length_ratio:.3f}")
     if input_numbers and numbers_preserved_ratio < MIN_NUMBERS_PRESERVED_RATIO:
@@ -155,6 +178,9 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         "numbers_preserved_ratio": numbers_preserved_ratio,
         "sequence_similarity": sim_score,
         "sentence_length_std": burstiness,
+        "max_sentence_words": longest_sentence,
+        "em_dash_count": em_dash_count,
+        "has_negation_mismatch": negation_mismatch,
         "issues": issues,
     }
 
@@ -178,6 +204,9 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
             "avg_ai_cliche_count": 0.0,
             "avg_sequence_similarity": 0.0,
             "avg_sentence_length_std": 0.0,
+            "avg_max_sentence_words": 0.0,
+            "avg_em_dash_count": 0.0,
+            "negation_mismatch_rate": 0.0,
             "details": [],
         }
 
@@ -199,6 +228,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
     hallucinated_acronyms_count = sum(1 for item in details if item["hallucinated_acronyms"])
     spurious_heading_count = sum(1 for item in details if item["has_spurious_heading"])
     markdown_bullets_count = sum(1 for item in details if item["has_markdown_bullets"])
+    negation_mismatch_count = sum(1 for item in details if item["has_negation_mismatch"])
     avg_length_ratio = round(
         sum(float(item["length_ratio"]) for item in details) / total,
         3,
@@ -219,6 +249,14 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         sum(float(item["sentence_length_std"]) for item in details) / total,
         2,
     )
+    avg_max_sentence_words = round(
+        sum(int(item["max_sentence_words"]) for item in details) / total,
+        2,
+    )
+    avg_em_dash_count = round(
+        sum(int(item["em_dash_count"]) for item in details) / total,
+        2,
+    )
 
     return {
         "total": total,
@@ -236,6 +274,9 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         "avg_ai_cliche_count": avg_ai_cliche_count,
         "avg_sequence_similarity": avg_sequence_similarity,
         "avg_sentence_length_std": avg_sentence_length_std,
+        "avg_max_sentence_words": avg_max_sentence_words,
+        "avg_em_dash_count": avg_em_dash_count,
+        "negation_mismatch_rate": round(negation_mismatch_count / total, 3),
         "details": details,
     }
 
@@ -245,15 +286,18 @@ def generate_ollama(
     model: str = "humanizador-ptbr",
     host: str = "http://localhost:11434",
     timeout: int = 120,
+    temperature: float | None = None,
 ) -> str:
     """Gera reescrita via endpoint ``/api/chat`` do Ollama."""
     url = f"{host.rstrip('/')}/api/chat"
-    payload = {
+    payload: dict[str, Any] = {
         "model": model,
         "messages": build_inference_messages(ai_input),
         "stream": False,
         "think": False,
     }
+    if temperature is not None:
+        payload["options"] = {"temperature": temperature}
     response = requests.post(url, json=payload, timeout=timeout)
     response.raise_for_status()
     data = response.json()

@@ -29,6 +29,7 @@ from humanizador.evaluate import (
 from humanizador.filters import (
     clean_text,
     content_hash,
+    count_em_dashes,
     count_words,
     detect_non_ptbr_markers,
     estimate_tokens,
@@ -37,11 +38,19 @@ from humanizador.filters import (
     has_broken_punctuation,
     has_enem_intervention_cliche,
     has_markdown_bullets,
+    has_negation_mismatch,
     has_spurious_heading,
+    max_sentence_words,
     sequence_similarity,
     strip_wiki_headings,
     validate_pair,
     validate_text_block,
+)
+from humanizador.pipeline import (
+    humanize_with_retry,
+    postprocess_output,
+    preprocess_ai_input,
+    score_candidate,
 )
 from humanizador.prompts import (
     ACTIVITY_REWRITE_PROMPTS,
@@ -52,7 +61,7 @@ from humanizador.prompts import (
     build_training_messages,
 )
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "ACTIVITY_REWRITE_PROMPTS",
@@ -70,6 +79,7 @@ __all__ = [
     "clean_text",
     "content_hash",
     "count_ai_cliches",
+    "count_em_dashes",
     "count_words",
     "detect_non_ptbr_markers",
     "detect_repetition_loop",
@@ -87,10 +97,16 @@ __all__ = [
     "has_broken_punctuation",
     "has_enem_intervention_cliche",
     "has_markdown_bullets",
+    "has_negation_mismatch",
     "has_spurious_heading",
     "has_think_leak",
+    "humanize_with_retry",
     "load_jsonl",
+    "max_sentence_words",
+    "postprocess_output",
+    "preprocess_ai_input",
     "save_jsonl",
+    "score_candidate",
     "sentence_length_std",
     "sequence_similarity",
     "split_train_eval",

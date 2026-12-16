@@ -90,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Média de clichês de IA:   {summary['avg_ai_cliche_count']:.2f}")
     print(f"Similaridade média:       {summary['avg_sequence_similarity']:.3f}")
     print(f"Burstiness médio (std):   {summary['avg_sentence_length_std']:.2f}")
+    print(f"Maior frase média (pal.): {summary['avg_max_sentence_words']:.2f}")
+    print(f"Travessões médios:        {summary['avg_em_dash_count']:.2f}")
+    print(f"Inversão de negação:      {summary['negation_mismatch_rate'] * 100:.1f}%")
 
     if args.report is not None:
         args.report.parent.mkdir(parents=True, exist_ok=True)
