@@ -10,10 +10,17 @@ from typing import Any
 
 import requests
 
-from humanizador.filters import clean_text, content_hash, count_words, validate_pair
+from humanizador.filters import (
+    clean_text,
+    content_hash,
+    count_words,
+    strip_wiki_headings,
+    validate_pair,
+)
 from humanizador.prompts import build_training_messages
 
 WIKIPEDIA_PT_API_URL = "https://pt.wikipedia.org/w/api.php"
+WIKINEWS_PT_API_URL = "https://pt.wikinews.org/w/api.php"
 WIKIPEDIA_USER_AGENT = (
     "humanizador-ptbr-ml/0.1.0 (https://github.com/humanizador-ptbr-ml; "
     "open-source PT-BR NLP research)"
@@ -52,11 +59,14 @@ class DatasetReport:
         return asdict(self)
 
 
-def fetch_wikipedia_ptbr_extracts(
+def _fetch_mediawiki_extracts(
     titles: list[str],
+    api_url: str,
+    source_prefix: str,
+    license_name: str,
     timeout: int = 15,
 ) -> list[dict[str, str]]:
-    """Baixa extratos em texto puro da Wikipédia PT-BR (CC BY-SA 4.0)."""
+    """Baixa extratos em texto puro de uma instância MediaWiki."""
     clean_titles = [title.strip() for title in titles if title.strip()]
     if not clean_titles:
         return []
@@ -77,7 +87,7 @@ def fetch_wikipedia_ptbr_extracts(
             "titles": "|".join(batch),
         }
         response = requests.get(
-            WIKIPEDIA_PT_API_URL,
+            api_url,
             params=params,
             headers=headers,
             timeout=timeout,
@@ -97,12 +107,86 @@ def fetch_wikipedia_ptbr_extracts(
                 {
                     "title": page_title,
                     "text": extract_text,
-                    "source": f"wikipedia_ptbr:{page_title}",
-                    "license": "CC BY-SA 4.0",
+                    "source": f"{source_prefix}:{page_title}",
+                    "license": license_name,
                 }
             )
 
     return extracts
+
+
+def fetch_wikipedia_ptbr_extracts(
+    titles: list[str],
+    timeout: int = 15,
+) -> list[dict[str, str]]:
+    """Baixa extratos em texto puro da Wikipédia PT-BR (CC BY-SA 4.0)."""
+    return _fetch_mediawiki_extracts(
+        titles=titles,
+        api_url=WIKIPEDIA_PT_API_URL,
+        source_prefix="wikipedia_ptbr",
+        license_name="CC BY-SA 4.0",
+        timeout=timeout,
+    )
+
+
+def fetch_wikinews_ptbr_extracts(
+    titles: list[str],
+    timeout: int = 15,
+) -> list[dict[str, str]]:
+    """Baixa extratos em texto puro do Wikinews PT (CC BY 2.5)."""
+    return _fetch_mediawiki_extracts(
+        titles=titles,
+        api_url=WIKINEWS_PT_API_URL,
+        source_prefix="wikinews_ptbr",
+        license_name="CC BY 2.5",
+        timeout=timeout,
+    )
+
+
+def fetch_random_wiki_titles(
+    api_url: str,
+    limit: int = 50,
+    timeout: int = 15,
+) -> list[str]:
+    """Busca títulos aleatórios no namespace principal de uma API MediaWiki."""
+    if limit <= 0:
+        return []
+
+    headers = {"User-Agent": WIKIPEDIA_USER_AGENT}
+    titles: list[str] = []
+    seen: set[str] = set()
+    remaining = limit
+
+    while remaining > 0:
+        batch_limit = min(remaining, 500)
+        params: dict[str, str | int] = {
+            "action": "query",
+            "list": "random",
+            "rnnamespace": 0,
+            "rnlimit": batch_limit,
+            "format": "json",
+        }
+        response = requests.get(
+            api_url,
+            params=params,
+            headers=headers,
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        random_items = payload.get("query", {}).get("random", [])
+        if not random_items:
+            break
+
+        for item in random_items:
+            title = str(item.get("title", "")).strip()
+            if title and title not in seen:
+                seen.add(title)
+                titles.append(title)
+
+        remaining -= batch_limit
+
+    return titles
 
 
 def _split_long_paragraph(paragraph: str, max_words: int) -> list[str]:
@@ -136,9 +220,10 @@ def chunk_into_paragraphs(
     max_words: int = 350,
 ) -> list[str]:
     """Agrupa parágrafos curtos até a faixa ideal sem cortar frases no meio."""
+    stripped_text = strip_wiki_headings(text)
     raw_paragraphs = [
         part.strip()
-        for part in re.split(r"\n{2,}", text.strip())
+        for part in re.split(r"\n{2,}", stripped_text)
         if part.strip() and not _WIKI_HEADING_RE.match(part.strip())
     ]
     if not raw_paragraphs:
@@ -212,9 +297,10 @@ def _normalize_reason_key(reason: str) -> str:
 
 def validate_and_deduplicate_pairs(
     records: list[dict[str, Any]],
-    min_words: int = 80,
+    min_words: int = 40,
     max_words: int = 450,
     max_total_tokens: int = 1800,
+    check_factual_consistency: bool = True,
 ) -> tuple[list[dict[str, Any]], DatasetReport]:
     """Limpa, valida e deduplica pares por hash do texto humano."""
     valid_pairs: list[dict[str, Any]] = []
@@ -240,6 +326,7 @@ def validate_and_deduplicate_pairs(
             min_words=min_words,
             max_words=max_words,
             max_total_tokens=max_total_tokens,
+            check_factual_consistency=check_factual_consistency,
         )
         if not ok:
             rejected_records += 1

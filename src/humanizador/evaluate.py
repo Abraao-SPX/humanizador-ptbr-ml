@@ -11,12 +11,29 @@ from humanizador.filters import (
     MIN_LENGTH_RATIO,
     count_words,
     detect_non_ptbr_markers,
+    extract_acronyms,
+    extract_numbers,
+    has_spurious_heading,
 )
 from humanizador.prompts import build_inference_messages
 
 _TOKEN_RE = re.compile(r"\b\w+\b", re.UNICODE)
-_NUMBER_RE = re.compile(r"\d+(?:[.,:/]\d+)*%?")
 _THINK_TAG_RE = re.compile(r"</?think>", re.IGNORECASE)
+_AI_CLICHES: tuple[str, ...] = (
+    "nesse contexto",
+    "neste contexto",
+    "cabe destacar",
+    "vale ressaltar",
+    "em síntese",
+    "diante do exposto",
+    "em suma",
+    "além disso, é importante",
+    "por conseguinte",
+    "torna-se evidente",
+)
+_AI_CLICHE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(rf"\b{re.escape(cliche)}\b", re.IGNORECASE) for cliche in _AI_CLICHES
+)
 MIN_NUMBERS_PRESERVED_RATIO = 0.8
 
 
@@ -43,13 +60,23 @@ def detect_repetition_loop(
     return any(count >= max_repeats for count in counts.values())
 
 
-def extract_numbers(text: str) -> set[str]:
-    """Extrai números, datas e percentuais do texto para checagem factual básica."""
-    return set(_NUMBER_RE.findall(text))
+def find_hallucinated_numbers(ai_input: str, model_output: str) -> set[str]:
+    """Retorna números presentes em ``model_output`` que não existem em ``ai_input``."""
+    return extract_numbers(model_output) - extract_numbers(ai_input)
+
+
+def find_hallucinated_acronyms(ai_input: str, model_output: str) -> set[str]:
+    """Retorna siglas presentes em ``model_output`` que não existem em ``ai_input``."""
+    return extract_acronyms(model_output) - extract_acronyms(ai_input)
+
+
+def count_ai_cliches(text: str) -> int:
+    """Conta ocorrências case-insensitive de clichês discursivos típicos de IA."""
+    return sum(len(pattern.findall(text)) for pattern in _AI_CLICHE_PATTERNS)
 
 
 def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
-    """Avalia uma única reescrita quanto a idioma, loops, proporção e números."""
+    """Avalia uma única reescrita quanto a idioma, loops, proporção, alucinação e clichês."""
     issues: list[str] = []
     cleaned_input = ai_input.strip()
     cleaned_output = model_output.strip()
@@ -57,6 +84,10 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
     non_ptbr_markers = detect_non_ptbr_markers(cleaned_output)
     has_repetition_loop = detect_repetition_loop(cleaned_output)
     think_leak = has_think_leak(cleaned_output)
+    hallucinated_numbers = sorted(find_hallucinated_numbers(cleaned_input, cleaned_output))
+    hallucinated_acronyms = sorted(find_hallucinated_acronyms(cleaned_input, cleaned_output))
+    spurious_heading = has_spurious_heading(cleaned_output)
+    ai_cliche_count = count_ai_cliches(cleaned_output)
 
     input_words = count_words(cleaned_input)
     output_words = count_words(cleaned_output)
@@ -78,6 +109,12 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         issues.append("repetition_loop")
     if think_leak:
         issues.append("vazamento_think_tag")
+    if hallucinated_numbers:
+        issues.append("numeros_inventados")
+    if hallucinated_acronyms:
+        issues.append("siglas_inventadas")
+    if spurious_heading:
+        issues.append("cabecalho_espurio")
     if input_words > 0 and (length_ratio < MIN_LENGTH_RATIO or length_ratio > MAX_LENGTH_RATIO):
         issues.append(f"length_ratio_out_of_range:{length_ratio:.3f}")
     if input_numbers and numbers_preserved_ratio < MIN_NUMBERS_PRESERVED_RATIO:
@@ -88,6 +125,10 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         "non_ptbr_markers": non_ptbr_markers,
         "has_repetition_loop": has_repetition_loop,
         "has_think_leak": think_leak,
+        "hallucinated_numbers": hallucinated_numbers,
+        "hallucinated_acronyms": hallucinated_acronyms,
+        "has_spurious_heading": spurious_heading,
+        "ai_cliche_count": ai_cliche_count,
         "length_ratio": length_ratio,
         "numbers_preserved_ratio": numbers_preserved_ratio,
         "issues": issues,
@@ -106,6 +147,10 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
             "think_leak_rate": 0.0,
             "language_violation_rate": 0.0,
             "avg_numbers_preserved_ratio": 0.0,
+            "hallucinated_numbers_rate": 0.0,
+            "hallucinated_acronyms_rate": 0.0,
+            "spurious_heading_rate": 0.0,
+            "avg_ai_cliche_count": 0.0,
             "details": [],
         }
 
@@ -123,12 +168,19 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
     loop_count = sum(1 for item in details if item["has_repetition_loop"])
     think_leak_count = sum(1 for item in details if item["has_think_leak"])
     lang_violation_count = sum(1 for item in details if item["non_ptbr_markers"])
+    hallucinated_numbers_count = sum(1 for item in details if item["hallucinated_numbers"])
+    hallucinated_acronyms_count = sum(1 for item in details if item["hallucinated_acronyms"])
+    spurious_heading_count = sum(1 for item in details if item["has_spurious_heading"])
     avg_length_ratio = round(
         sum(float(item["length_ratio"]) for item in details) / total,
         3,
     )
     avg_numbers_ratio = round(
         sum(float(item["numbers_preserved_ratio"]) for item in details) / total,
+        3,
+    )
+    avg_ai_cliche_count = round(
+        sum(int(item["ai_cliche_count"]) for item in details) / total,
         3,
     )
 
@@ -141,6 +193,10 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         "think_leak_rate": round(think_leak_count / total, 3),
         "language_violation_rate": round(lang_violation_count / total, 3),
         "avg_numbers_preserved_ratio": avg_numbers_ratio,
+        "hallucinated_numbers_rate": round(hallucinated_numbers_count / total, 3),
+        "hallucinated_acronyms_rate": round(hallucinated_acronyms_count / total, 3),
+        "spurious_heading_rate": round(spurious_heading_count / total, 3),
+        "avg_ai_cliche_count": avg_ai_cliche_count,
         "details": details,
     }
 

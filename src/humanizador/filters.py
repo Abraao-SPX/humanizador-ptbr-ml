@@ -16,6 +16,82 @@ _SCRAPING_BRACKETS_RE = re.compile(
     re.IGNORECASE,
 )
 _WORD_RE = re.compile(r"\b\w+(?:[-']\w+)*\b", re.UNICODE)
+_NUMBER_RE = re.compile(r"\d+(?:[.,:/]\d+)*%?")
+_ACRONYM_RE = re.compile(r"\b[A-Z]{2,6}\b")
+_BROKEN_PUNCT_RE = re.compile(r"[ \t]+[.,](?!\d)")
+_BOLD_LINE_RE = re.compile(r"^\*\*[^*]+\*\*$")
+_WIKI_SECTION_RE = re.compile(r"^=+\s*.+?\s*=+$")
+_MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}\s+.+$")
+
+_SPURIOUS_HEADING_TITLES: frozenset[str] = frozenset(
+    {
+        "resumo",
+        "biografia",
+        "história",
+        "historia",
+        "estudo",
+        "referências",
+        "referencias",
+        "ver também",
+        "ver tambem",
+        "ligações externas",
+        "ligacoes externas",
+        "notas",
+        "introdução",
+        "introducao",
+        "conclusão",
+        "conclusao",
+        "bibliografia",
+    }
+)
+
+_ACRONYM_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "AO",
+        "AOS",
+        "AS",
+        "COM",
+        "DA",
+        "DAS",
+        "DE",
+        "DO",
+        "DOS",
+        "ELA",
+        "ELAS",
+        "ELE",
+        "ELES",
+        "EM",
+        "ESSA",
+        "ESSE",
+        "ESTA",
+        "ESTE",
+        "EU",
+        "ISSO",
+        "ISTO",
+        "MAS",
+        "MEU",
+        "MINHA",
+        "NA",
+        "NAS",
+        "NEM",
+        "NO",
+        "NOS",
+        "OS",
+        "OU",
+        "PARA",
+        "POR",
+        "QUE",
+        "SE",
+        "SEM",
+        "SEU",
+        "SUA",
+        "TU",
+        "UM",
+        "UMA",
+        "UMAS",
+        "UNS",
+    }
+)
 
 _NON_PTBR_TERMS: dict[str, tuple[str, ...]] = {
     "pt-pt": (
@@ -121,12 +197,69 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+def _is_spurious_heading_line(line: str) -> bool:
+    """Verifica se uma linha isolada representa um cabeçalho espúrio ou enciclopédico."""
+    stripped = line.strip()
+    if not stripped:
+        return False
+
+    if _WIKI_SECTION_RE.match(stripped):
+        return True
+
+    is_bold_isolated = bool(_BOLD_LINE_RE.match(stripped))
+    is_md_heading = bool(_MARKDOWN_HEADING_RE.match(stripped))
+
+    plain = re.sub(r"^[#=*_\s]+|[#=*_\s]+$", "", stripped).strip()
+    if not plain:
+        return False
+
+    if plain[-1] in ".!?;:":
+        return False
+
+    words = count_words(plain)
+    if not 1 <= words <= 4:
+        return False
+
+    if plain.lower() in _SPURIOUS_HEADING_TITLES:
+        return True
+
+    return is_bold_isolated or is_md_heading
+
+
+def has_spurious_heading(text: str) -> bool:
+    """Detecta cabeçalhos espúrios de seção/Wikipédia ou linhas isoladas em negrito."""
+    return any(_is_spurious_heading_line(line) for line in text.splitlines())
+
+
+def strip_wiki_headings(text: str) -> str:
+    """Remove linhas de cabeçalho enciclopédico soltas ao limpar textos da Wikipédia."""
+    kept_lines = [line for line in text.splitlines() if not _is_spurious_heading_line(line)]
+    cleaned = "\n".join(kept_lines)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def has_broken_punctuation(text: str) -> bool:
+    """Detecta espaço antes de ponto ou vírgula típico de tradução automática quebrada."""
+    return bool(_BROKEN_PUNCT_RE.search(text))
+
+
+def extract_numbers(text: str) -> set[str]:
+    """Extrai números, datas e percentuais do texto para checagem factual."""
+    return set(_NUMBER_RE.findall(text))
+
+
+def extract_acronyms(text: str) -> set[str]:
+    """Extrai siglas de 2 a 6 letras maiúsculas ignorando artigos e pronomes comuns."""
+    return {match for match in _ACRONYM_RE.findall(text) if match not in _ACRONYM_STOPWORDS}
+
+
 def validate_text_block(
     text: str,
-    min_words: int = 80,
+    min_words: int = 40,
     max_words: int = 450,
 ) -> tuple[bool, list[str]]:
-    """Valida um bloco textual individual quanto a tamanho e aderência ao PT-BR."""
+    """Valida um bloco textual individual quanto a tamanho, estrutura e PT-BR."""
     reasons: list[str] = []
     stripped = text.strip()
     if not stripped:
@@ -142,15 +275,22 @@ def validate_text_block(
     if markers:
         reasons.append(f"non_ptbr_markers:{','.join(markers)}")
 
+    if has_spurious_heading(stripped):
+        reasons.append("spurious_heading")
+
+    if has_broken_punctuation(stripped):
+        reasons.append("broken_punctuation")
+
     return len(reasons) == 0, reasons
 
 
 def validate_pair(
     ai_input: str,
     human_output: str,
-    min_words: int = 80,
+    min_words: int = 40,
     max_words: int = 450,
     max_total_tokens: int = 1800,
+    check_factual_consistency: bool = True,
 ) -> tuple[bool, list[str]]:
     """Valida um par (ai_input, human_output) para treino de humanização em PT-BR."""
     reasons: list[str] = []
@@ -181,6 +321,21 @@ def validate_pair(
             ratio = human_words / ai_words
             if ratio < MIN_LENGTH_RATIO or ratio > MAX_LENGTH_RATIO:
                 reasons.append(f"length_ratio_out_of_range:{ratio:.2f}")
+
+        if check_factual_consistency:
+            hallucinated_numbers = sorted(extract_numbers(human_output) - extract_numbers(ai_input))
+            if hallucinated_numbers:
+                reasons.append(
+                    f"human_output:hallucinated_numbers:{','.join(hallucinated_numbers)}"
+                )
+
+            hallucinated_acronyms = sorted(
+                extract_acronyms(human_output) - extract_acronyms(ai_input)
+            )
+            if hallucinated_acronyms:
+                reasons.append(
+                    f"human_output:hallucinated_acronyms:{','.join(hallucinated_acronyms)}"
+                )
 
     total_tokens = estimate_tokens(ai_input) + estimate_tokens(human_output)
     if total_tokens > max_total_tokens:

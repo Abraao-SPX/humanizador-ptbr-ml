@@ -83,6 +83,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Vazamento de <think>:     {summary['think_leak_rate'] * 100:.1f}%")
     print(f"Violações de idioma:      {summary['language_violation_rate'] * 100:.1f}%")
     print(f"Preservação de números:   {summary['avg_numbers_preserved_ratio'] * 100:.1f}%")
+    print(f"Números inventados:       {summary['hallucinated_numbers_rate'] * 100:.1f}%")
+    print(f"Siglas inventadas:        {summary['hallucinated_acronyms_rate'] * 100:.1f}%")
+    print(f"Cabeçalhos espúrios:      {summary['spurious_heading_rate'] * 100:.1f}%")
+    print(f"Média de clichês de IA:   {summary['avg_ai_cliche_count']:.2f}")
 
     if args.report is not None:
         args.report.parent.mkdir(parents=True, exist_ok=True)
