@@ -1,0 +1,81 @@
+"""Testes unitários para o módulo ``humanizador.evaluate``."""
+
+from humanizador.evaluate import (
+    detect_repetition_loop,
+    evaluate_batch,
+    evaluate_single_output,
+    extract_numbers,
+)
+
+
+def test_detect_repetition_loop() -> None:
+    normal_text = (
+        "O relatório técnico detalhou os resultados da pesquisa conduzida no Brasil "
+        "ao longo de 2024, destacando ganhos reais em confiabilidade e manutenção."
+    )
+    looping_text = " ".join(["este modelo entrou em loop infinito agora mesmo"] * 4)
+
+    assert detect_repetition_loop(normal_text) is False
+    assert detect_repetition_loop(looping_text) is True
+
+
+def test_extract_numbers() -> None:
+    text = "Em 29/05/1919, a taxa foi de 42% com variação de 1,75 e total de 1.200 itens."
+    numbers = extract_numbers(text)
+    assert numbers == {"29/05/1919", "42%", "1,75", "1.200"}
+
+
+def test_evaluate_single_output_passing_case() -> None:
+    ai_input = (
+        "Em 2024, 68% das 150 equipes avaliadas reduziram falhas em 35% após adotar "
+        "revisão de código estruturada e testes automatizados."
+    )
+    model_output = (
+        "Ao longo de 2024, 68% das 150 equipes acompanhadas conseguiram cortar 35% das "
+        "falhas depois de adotar revisão de código e testes automatizados na rotina."
+    )
+
+    result = evaluate_single_output(ai_input, model_output)
+    assert result["passed"] is True
+    assert result["non_ptbr_markers"] == []
+    assert result["has_repetition_loop"] is False
+    assert result["numbers_preserved_ratio"] == 1.0
+    assert result["issues"] == []
+
+
+def test_evaluate_single_output_failure_cases() -> None:
+    ai_input = (
+        "Em 2025, 80% das empresas investiram 12 milhões em infraestrutura de nuvem "
+        "para atender 450 mil clientes ativos."
+    )
+    bad_output = "O utilizador salvou o ficheiro no telemóvel. " + " ".join(
+        ["repetindo a mesma frase sem parar nunca"] * 4
+    )
+
+    result = evaluate_single_output(ai_input, bad_output)
+    assert result["passed"] is False
+    assert "pt-pt:utilizador" in result["non_ptbr_markers"]
+    assert result["has_repetition_loop"] is True
+    assert result["numbers_preserved_ratio"] == 0.0
+    assert "repetition_loop" in result["issues"]
+    assert any(issue.startswith("non_ptbr_markers:") for issue in result["issues"])
+    assert any(issue.startswith("low_numbers_preservation:") for issue in result["issues"])
+
+
+def test_evaluate_batch_aggregates_metrics() -> None:
+    good_item = {
+        "ai_input": "Em 2024, 50% dos times entregaram 10 projetos no prazo previsto.",
+        "model_output": "No ano de 2024, 50% das equipes entregaram 10 projetos dentro do prazo.",
+    }
+    bad_item = {
+        "ai_input": "Em 2024, 50% dos times entregaram 10 projetos no prazo previsto.",
+        "model_output": "O utilizador abriu o ficheiro no ecrã sem dados.",
+    }
+
+    summary = evaluate_batch([good_item, bad_item])
+    assert summary["total"] == 2
+    assert summary["passed"] == 1
+    assert summary["pass_rate"] == 0.5
+    assert summary["repetition_loop_rate"] == 0.0
+    assert summary["language_violation_rate"] == 0.5
+    assert len(summary["details"]) == 2
