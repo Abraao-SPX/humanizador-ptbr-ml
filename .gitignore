@@ -1,0 +1,47 @@
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Jupyter / Colab
+.ipynb_checkpoints/
+
+# Datasets pesados e artefatos de treinamento
+data/raw/
+data/processed/
+data/*.jsonl
+outputs/
+checkpoints/
+wandb/
+logs/
+
+# Modelos e pesos (nunca versionar binários grandes)
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.onnx
+model_*/
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
