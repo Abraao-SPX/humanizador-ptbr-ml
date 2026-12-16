@@ -16,7 +16,13 @@ from humanizador.prompts import build_inference_messages
 
 _TOKEN_RE = re.compile(r"\b\w+\b", re.UNICODE)
 _NUMBER_RE = re.compile(r"\d+(?:[.,:/]\d+)*%?")
+_THINK_TAG_RE = re.compile(r"</?think>", re.IGNORECASE)
 MIN_NUMBERS_PRESERVED_RATIO = 0.8
+
+
+def has_think_leak(text: str) -> bool:
+    """Detecta vazamento de blocos de raciocínio ``<think>`` ou ``</think>``."""
+    return bool(_THINK_TAG_RE.search(text))
 
 
 def detect_repetition_loop(
@@ -50,6 +56,7 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
 
     non_ptbr_markers = detect_non_ptbr_markers(cleaned_output)
     has_repetition_loop = detect_repetition_loop(cleaned_output)
+    think_leak = has_think_leak(cleaned_output)
 
     input_words = count_words(cleaned_input)
     output_words = count_words(cleaned_output)
@@ -69,6 +76,8 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         issues.append(f"non_ptbr_markers:{','.join(non_ptbr_markers)}")
     if has_repetition_loop:
         issues.append("repetition_loop")
+    if think_leak:
+        issues.append("vazamento_think_tag")
     if input_words > 0 and (length_ratio < MIN_LENGTH_RATIO or length_ratio > MAX_LENGTH_RATIO):
         issues.append(f"length_ratio_out_of_range:{length_ratio:.3f}")
     if input_numbers and numbers_preserved_ratio < MIN_NUMBERS_PRESERVED_RATIO:
@@ -78,6 +87,7 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         "passed": len(issues) == 0,
         "non_ptbr_markers": non_ptbr_markers,
         "has_repetition_loop": has_repetition_loop,
+        "has_think_leak": think_leak,
         "length_ratio": length_ratio,
         "numbers_preserved_ratio": numbers_preserved_ratio,
         "issues": issues,
@@ -93,6 +103,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
             "pass_rate": 0.0,
             "avg_length_ratio": 0.0,
             "repetition_loop_rate": 0.0,
+            "think_leak_rate": 0.0,
             "language_violation_rate": 0.0,
             "avg_numbers_preserved_ratio": 0.0,
             "details": [],
@@ -110,6 +121,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
     total = len(details)
     passed_count = sum(1 for item in details if item["passed"])
     loop_count = sum(1 for item in details if item["has_repetition_loop"])
+    think_leak_count = sum(1 for item in details if item["has_think_leak"])
     lang_violation_count = sum(1 for item in details if item["non_ptbr_markers"])
     avg_length_ratio = round(
         sum(float(item["length_ratio"]) for item in details) / total,
@@ -126,6 +138,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         "pass_rate": round(passed_count / total, 3),
         "avg_length_ratio": avg_length_ratio,
         "repetition_loop_rate": round(loop_count / total, 3),
+        "think_leak_rate": round(think_leak_count / total, 3),
         "language_violation_rate": round(lang_violation_count / total, 3),
         "avg_numbers_preserved_ratio": avg_numbers_ratio,
         "details": details,
@@ -144,6 +157,7 @@ def generate_ollama(
         "model": model,
         "messages": build_inference_messages(ai_input),
         "stream": False,
+        "think": False,
     }
     response = requests.post(url, json=payload, timeout=timeout)
     response.raise_for_status()

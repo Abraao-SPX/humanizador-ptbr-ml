@@ -1,11 +1,25 @@
 """Testes unitários para o módulo ``humanizador.evaluate``."""
 
+from unittest.mock import MagicMock, patch
+
 from humanizador.evaluate import (
     detect_repetition_loop,
     evaluate_batch,
     evaluate_single_output,
     extract_numbers,
+    generate_ollama,
+    has_think_leak,
 )
+
+
+def test_has_think_leak() -> None:
+    clean_text = "O relatório apresentou os resultados finais de forma clara e objetiva."
+    leaked_text = "<think>raciocinio</think>Texto final"
+    leaked_upper = "Texto com <THINK>bloco</Think> vazado."
+
+    assert has_think_leak(clean_text) is False
+    assert has_think_leak(leaked_text) is True
+    assert has_think_leak(leaked_upper) is True
 
 
 def test_detect_repetition_loop() -> None:
@@ -39,6 +53,7 @@ def test_evaluate_single_output_passing_case() -> None:
     assert result["passed"] is True
     assert result["non_ptbr_markers"] == []
     assert result["has_repetition_loop"] is False
+    assert result["has_think_leak"] is False
     assert result["numbers_preserved_ratio"] == 1.0
     assert result["issues"] == []
 
@@ -77,5 +92,45 @@ def test_evaluate_batch_aggregates_metrics() -> None:
     assert summary["passed"] == 1
     assert summary["pass_rate"] == 0.5
     assert summary["repetition_loop_rate"] == 0.0
+    assert summary["think_leak_rate"] == 0.0
     assert summary["language_violation_rate"] == 0.5
     assert len(summary["details"]) == 2
+
+
+def test_evaluate_think_leak_fails_single_and_updates_batch_rate() -> None:
+    ai_input = "Em 2024, 50% dos times entregaram 10 projetos no prazo previsto."
+    clean_output = "No ano de 2024, 50% das equipes entregaram 10 projetos dentro do prazo."
+    leaked_output = (
+        "<think>Vou reescrever mantendo os números.</think>"
+        "No ano de 2024, 50% das equipes entregaram 10 projetos dentro do prazo."
+    )
+
+    single = evaluate_single_output(ai_input, leaked_output)
+    assert single["passed"] is False
+    assert single["has_think_leak"] is True
+    assert "vazamento_think_tag" in single["issues"]
+
+    summary = evaluate_batch(
+        [
+            {"ai_input": ai_input, "model_output": clean_output},
+            {"ai_input": ai_input, "model_output": leaked_output},
+        ]
+    )
+    assert summary["total"] == 2
+    assert summary["passed"] == 1
+    assert summary["think_leak_rate"] == 0.5
+
+
+def test_generate_ollama_sends_think_false() -> None:
+    mock_response = MagicMock()
+    mock_response.json.return_value = {"message": {"content": "Texto humanizado final."}}
+
+    with patch("humanizador.evaluate.requests.post", return_value=mock_response) as mock_post:
+        output = generate_ollama("Texto gerado por IA.", model="humanizador-ptbr")
+
+    assert output == "Texto humanizado final."
+    mock_post.assert_called_once()
+    _, kwargs = mock_post.call_args
+    assert kwargs["json"]["model"] == "humanizador-ptbr"
+    assert kwargs["json"]["stream"] is False
+    assert kwargs["json"]["think"] is False

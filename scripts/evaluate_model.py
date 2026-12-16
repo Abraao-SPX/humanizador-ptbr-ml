@@ -80,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Aprovados:                {summary['passed']} ({summary['pass_rate'] * 100:.1f}%)")
     print(f"Razão média de tamanho:   {summary['avg_length_ratio']:.3f}")
     print(f"Taxa de loops:            {summary['repetition_loop_rate'] * 100:.1f}%")
+    print(f"Vazamento de <think>:     {summary['think_leak_rate'] * 100:.1f}%")
     print(f"Violações de idioma:      {summary['language_violation_rate'] * 100:.1f}%")
     print(f"Preservação de números:   {summary['avg_numbers_preserved_ratio'] * 100:.1f}%")
 

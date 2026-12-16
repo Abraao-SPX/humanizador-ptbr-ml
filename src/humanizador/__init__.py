@@ -17,6 +17,7 @@ from humanizador.evaluate import (
     evaluate_single_output,
     extract_numbers,
     generate_ollama,
+    has_think_leak,
 )
 from humanizador.filters import (
     clean_text,
@@ -56,6 +57,7 @@ __all__ = [
     "extract_numbers",
     "fetch_wikipedia_ptbr_extracts",
     "generate_ollama",
+    "has_think_leak",
     "load_jsonl",
     "save_jsonl",
     "split_train_eval",
