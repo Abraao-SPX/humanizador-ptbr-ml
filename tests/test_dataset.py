@@ -16,7 +16,12 @@ from humanizador.dataset import (
     validate_and_deduplicate_pairs,
 )
 from humanizador.filters import count_words, detect_non_ptbr_markers
-from humanizador.prompts import ACTIVITY_REWRITE_PROMPTS, AI_STYLE_PROMPTS, SYSTEM_PROMPT
+from humanizador.prompts import (
+    ACTIVITY_REWRITE_PROMPTS,
+    AI_STRUCTURAL_REWRITE_PROMPTS,
+    AI_STYLE_PROMPTS,
+    SYSTEM_PROMPT,
+)
 
 
 def _sentence_block(prefix: str, repeat: int) -> str:
@@ -233,3 +238,46 @@ def test_benchmark_ptbr_jsonl_is_valid_and_pure_ptbr() -> None:
         text = str(record["ai_input"])
         assert count_words(text) >= 40
         assert detect_non_ptbr_markers(text) == []
+
+
+def test_validate_and_deduplicate_pairs_forwards_similarity_thresholds() -> None:
+    base_ai = _sentence_block("Entrada formal", 6)
+    near_copy_human = _sentence_block("Entrada formal", 6)[:-1] + " adicional."
+    off_topic_human = (
+        " ".join(["oceano", "floresta", "montanha", "chuva", "vento", "estrela"] * 10) + "."
+    )
+
+    records = [
+        {"ai_input": base_ai, "human_output": near_copy_human, "source": "copy"},
+        {"ai_input": base_ai, "human_output": off_topic_human, "source": "off"},
+    ]
+
+    valid, report = validate_and_deduplicate_pairs(
+        records,
+        min_similarity=0.2,
+        max_similarity=0.75,
+        check_factual_consistency=False,
+    )
+    assert valid == []
+    assert report.rejected_records == 2
+    assert report.rejection_reasons["too_similar_copy_paste"] == 1
+    assert report.rejection_reasons["off_topic_too_different"] == 1
+
+
+def test_prompts_v3_structural_rewrites_and_system_prompt() -> None:
+    expected_v3_keys = {
+        "bullets_escolar",
+        "bullets_academico",
+        "chatgpt_discursivo",
+        "academico_tcc_ia",
+        "corporativo_ia",
+        "resumo_ia_cliche",
+    }
+    assert set(AI_STRUCTURAL_REWRITE_PROMPTS.keys()) == expected_v3_keys
+    for prompt in AI_STRUCTURAL_REWRITE_PROMPTS.values():
+        assert len(prompt) > 80
+        assert detect_non_ptbr_markers(prompt) == []
+
+    assert "reestruturando" in SYSTEM_PROMPT.lower()
+    assert "voz ativa" in SYSTEM_PROMPT.lower()
+    assert "listas" in SYSTEM_PROMPT.lower()

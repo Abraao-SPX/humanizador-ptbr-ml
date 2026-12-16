@@ -12,6 +12,7 @@ from humanizador.evaluate import (
     find_hallucinated_numbers,
     generate_ollama,
     has_think_leak,
+    sentence_length_std,
 )
 
 
@@ -183,3 +184,56 @@ def test_evaluate_single_output_and_batch_v2_hallucination_and_headings() -> Non
     assert summary["hallucinated_acronyms_rate"] == 0.5
     assert summary["spurious_heading_rate"] == 0.5
     assert summary["avg_ai_cliche_count"] == 0.5
+
+
+def test_sentence_length_std_burstiness() -> None:
+    assert sentence_length_std("") == 0.0
+    assert sentence_length_std("Apenas uma frase completa sem divisão.") == 0.0
+    assert sentence_length_std("Tres palavras aqui. Outras tres aqui.") == 0.0
+
+    # Frase 1: 2 palavras; Frase 2: 8 palavras -> média 5, desvio padrão populacional 3.0
+    varied = "Frase curta. Esta segunda frase possui exatamente oito palavras agora!"
+    assert sentence_length_std(varied) == 3.0
+
+
+def test_evaluate_v3_similarity_burstiness_and_markdown_bullets() -> None:
+    ai_input = (
+        "O sistema oferece benefícios claros:\n"
+        "- **Rapidez:** reduz o tempo em 30%.\n"
+        "- **Economia:** corta custos em 2025."
+    )
+    clean_output = (
+        "O sistema acelera a rotina em 30%. "
+        "Além de ganhar agilidade no dia a dia, a operação também reduz gastos ao longo de 2025."
+    )
+    bulleted_output = (
+        "Benefícios do sistema em 2025:\n"
+        "- **Rapidez:** diminui o tempo em 30%.\n"
+        "- **Economia:** reduz custos no ano."
+    )
+
+    clean_res = evaluate_single_output(ai_input, clean_output)
+    assert clean_res["passed"] is True
+    assert clean_res["has_markdown_bullets"] is False
+    assert 0.0 < clean_res["sequence_similarity"] < 1.0
+    assert clean_res["sentence_length_std"] > 0.0
+
+    bullet_res = evaluate_single_output(ai_input, bulleted_output)
+    assert bullet_res["passed"] is False
+    assert bullet_res["has_markdown_bullets"] is True
+    assert "listas_markdown_nao_convertidas" in bullet_res["issues"]
+
+    summary = evaluate_batch(
+        [
+            {"ai_input": ai_input, "model_output": clean_output},
+            {"ai_input": ai_input, "model_output": bulleted_output},
+        ]
+    )
+    assert summary["markdown_bullets_rate"] == 0.5
+    assert 0.0 < summary["avg_sequence_similarity"] < 1.0
+    assert summary["avg_sentence_length_std"] > 0.0
+
+    empty_summary = evaluate_batch([])
+    assert empty_summary["avg_sequence_similarity"] == 0.0
+    assert empty_summary["avg_sentence_length_std"] == 0.0
+    assert empty_summary["markdown_bullets_rate"] == 0.0

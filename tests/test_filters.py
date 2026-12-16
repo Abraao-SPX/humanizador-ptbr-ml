@@ -9,7 +9,10 @@ from humanizador.filters import (
     extract_acronyms,
     extract_numbers,
     has_broken_punctuation,
+    has_enem_intervention_cliche,
+    has_markdown_bullets,
     has_spurious_heading,
+    sequence_similarity,
     strip_wiki_headings,
     validate_pair,
     validate_text_block,
@@ -226,3 +229,82 @@ def test_validate_pair_factual_consistency_numbers_and_acronyms() -> None:
 
     ok_disabled, _ = validate_pair(ai_base, human_bad_acr, check_factual_consistency=False)
     assert ok_disabled is True
+
+
+def test_sequence_similarity() -> None:
+    assert sequence_similarity("O sistema funciona bem!", "o sistema funciona bem.") == 1.0
+    assert sequence_similarity("sol lua estrela mar", "carro moto trem avião") == 0.0
+    assert sequence_similarity("", "texto qualquer") == 0.0
+    assert sequence_similarity("", "") == 0.0
+
+    partial = sequence_similarity(
+        "O Brasil investiu em energia solar no nordeste.",
+        "No nordeste, o Brasil ampliou a energia solar.",
+    )
+    assert 0.3 < partial < 0.9
+
+
+def test_has_markdown_bullets() -> None:
+    assert has_markdown_bullets("- **Fase clara:** ocorre nos tilacoides.") is True
+    assert has_markdown_bullets("* Primeiro ponto importante.") is True
+    assert has_markdown_bullets("• Item listado com marcador.") is True
+    assert has_markdown_bullets("1. Primeiro argumento da resposta.") is True
+    assert (
+        has_markdown_bullets(
+            "A fotossíntese ocorre em duas etapas principais e converte energia solar em glicose."
+        )
+        is False
+    )
+
+
+def test_has_enem_intervention_cliche() -> None:
+    assert (
+        has_enem_intervention_cliche(
+            "Portanto, medidas são necessárias para resolver o impasse na educação."
+        )
+        is True
+    )
+    assert (
+        has_enem_intervention_cliche(
+            "Cabe ao Ministério da Educação promover campanhas nas escolas públicas."
+        )
+        is True
+    )
+    assert (
+        has_enem_intervention_cliche(
+            "Em suma, urge que a sociedade adote novas práticas sustentáveis."
+        )
+        is True
+    )
+    assert (
+        has_enem_intervention_cliche(
+            "Na proposta de intervenção, o detalhamento da ação garante clareza."
+        )
+        is True
+    )
+    assert (
+        has_enem_intervention_cliche(
+            "O estudo mostrou queda de 15% nos custos operacionais durante o ano."
+        )
+        is False
+    )
+
+
+def test_validate_pair_similarity_bounds() -> None:
+    ai_text = _make_ptbr_text(60, seed_word="sistema")
+    near_copy = _make_ptbr_text(59, seed_word="sistema") + " extra."
+    completely_different = (
+        " ".join(["montanha", "floresta", "oceano", "vento", "chuva", "areia"] * 10) + "."
+    )
+
+    ok_too_similar, reasons_similar = validate_pair(ai_text, near_copy, max_similarity=0.75)
+    assert ok_too_similar is False
+    assert "too_similar_copy_paste" in reasons_similar
+
+    ok_too_diff, reasons_diff = validate_pair(ai_text, completely_different, min_similarity=0.25)
+    assert ok_too_diff is False
+    assert "off_topic_too_different" in reasons_diff
+
+    ok_default, reasons_default = validate_pair(ai_text, completely_different)
+    assert ok_default is True
+    assert reasons_default == []
