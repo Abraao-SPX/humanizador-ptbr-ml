@@ -12,7 +12,7 @@ Contribuições são muito bem-vindas! Este projeto segue boas práticas de enge
    ```bash
    python -m venv .venv
    source .venv/bin/activate
-   pip install -r requirements.txt
+   pip install -e ".[dev]"
    ```
 3. Rode o linter e os testes antes de abrir o Pull Request:
    ```bash
