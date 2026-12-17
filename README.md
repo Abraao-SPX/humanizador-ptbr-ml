@@ -3,6 +3,12 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Abraao-SPX/humanizador-ptbr-ml/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Qwen3--8B--v4%20GGUF-FFD21E.svg?logo=huggingface&logoColor=black)](https://huggingface.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf)
+
+> **Teste agora em 1 comando (Ollama):**
+> ```bash
+> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf
+> ```
 
 Pipeline open source de **curadoria de dados, validação, fine-tuning e avaliação** de modelos de linguagem (LLMs) para **reescrita natural e humanização de textos em Português Brasileiro (PT-BR)**, baseado em **`Qwen3-8B`** (`unsloth/Qwen3-8B`, com opção leve `unsloth/Qwen3-4B`) + **Unsloth + Google Colab Pro + Ollama**.
 
@@ -34,10 +40,13 @@ humanizador-ptbr-ml/
 │   └── examples/
 │       ├── benchmark_ptbr.jsonl    # Benchmark (20 textos: escola, faculdade, TCC, bullets e multidomínio)
 │       └── sample_pairs.jsonl      # Amostra versionada no formato de treino/validação
+├── docs/
+│   └── HF_MODEL_CARD.md            # Model Card oficial publicado no Hugging Face Hub
 ├── notebooks/
 │   ├── 01_gerar_dataset_colab_pro.ipynb   # Dataset v4 100% humano revisado (sem FineWeb-2) + vLLM Qwen3-14B
 │   ├── 02_treinar_unsloth_colab_pro.ipynb # Fine-tuning v4 Qwen3-8B/4B (SFT + DPO leve) + benchmark + GGUF seguro
-│   └── 03_testar_modelo_colab.ipynb       # Teste interativo v4 no Colab (Ollama GGUF + humanize_with_retry + Gradio)
+│   ├── 03_testar_modelo_colab.ipynb       # Teste interativo v4 no Colab (Ollama GGUF + humanize_with_retry + Gradio)
+│   └── 04_publicar_huggingface_colab.ipynb # Publicação em CPU (0 GPU) do GGUF v4 + Model Card no Hugging Face Hub
 ├── ollama/
 │   └── Modelfile                   # Configuração pronta v4 para criar o modelo local no Ollama
 ├── scripts/
