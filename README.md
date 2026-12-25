@@ -3,12 +3,16 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Abraao-SPX/humanizador-ptbr-ml/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Qwen3--8B--v4%20GGUF-FFD21E.svg?logo=huggingface&logoColor=black)](https://huggingface.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Qwen3--8B%20GGUF-FFD21E.svg?logo=huggingface&logoColor=black)](https://huggingface.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abraao-SPX/humanizador-ptbr-ml/blob/main/notebooks/03_testar_modelo_colab.ipynb)
 
 > **Teste agora em 1 comando (Ollama):**
 > ```bash
-> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf
+> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M   # Leve (4,68 GB, GPU 8 GB)
+> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0     # Alta fidelidade (8,11 GB, GPU 12 GB+ / Colab T4)
 > ```
+>
+> **PC fraco / sem GPU?** Clique em **Open In Colab** acima e rode **100% de graça na GPU T4 (15 GB)** do Google Colab (tanto `Q4_K_M` quanto `Q8_0` cabem com folga, sem precisar de Google Drive!).
 
 Pipeline open source de **curadoria de dados, validação, fine-tuning e avaliação** de modelos de linguagem (LLMs) para **reescrita natural e humanização de textos em Português Brasileiro (PT-BR)**, baseado em **`Qwen3-8B`** (`unsloth/Qwen3-8B`, com opção leve `unsloth/Qwen3-4B`) + **Unsloth + Google Colab Pro + Ollama**.
 

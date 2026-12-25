@@ -18,20 +18,42 @@ library_name: gguf
 pipeline_tag: text-generation
 ---
 
-# Humanizador PT-BR — `Qwen3-8B-v4` (GGUF)
+# Humanizador PT-BR — `Qwen3-8B` (GGUF: `v4 Q4_K_M` + `v6 Q8_0`)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abraao-SPX/humanizador-ptbr-ml/blob/main/notebooks/03_testar_modelo_colab.ipynb)
 
 Modelo open source (`Apache 2.0`) ajustado a partir do **`Qwen/Qwen3-8B`** (SFT + DPO via **Unsloth**) para **reescrever textos gerados por IA em Português Brasileiro (PT-BR) natural, fluido e direto**, preservando integralmente fatos, números, datas, siglas, negações e termos técnicos.
 
 - **Repositório de código, pipeline, testes e notebooks:** [Abraao-SPX/humanizador-ptbr-ml](https://github.com/Abraao-SPX/humanizador-ptbr-ml)
-- **Quantização publicada:** `Q4_K_M` (`4,68 GB`) — compatível com **Ollama** e **llama.cpp**
 - **Modo de operação:** `non-thinking` (`enable_thinking=False`) — respostas diretas sem blocos `<think>`
+
+### Qual versão escolher?
+
+| Arquivo GGUF | Precisão | Tamanho | VRAM recomendada | Quando usar |
+| :--- | :---: | :---: | :---: | :--- |
+| **`Qwen3-8B-v4.Q4_K_M.gguf`** | 4-bit | `4,68 GB` | `>= 6–8 GB` | **Versão leve** — ideal para PCs/notebooks locais com GPU de 8 GB ou uso rápido via Ollama |
+| **`Qwen3-8B-v6.Q8_0.gguf`** | 8-bit | `8,11 GB` | `>= 10–12 GB` (ou **Colab grátis T4 15 GB**) | **Alta fidelidade** — `pass_rate 80%` raw, `97,9%` de preservação de extensão, `0` clichês e `-26,6 p.p.` de detecção vs 4-bit |
 
 ---
 
-## Como usar em 1 comando (Ollama)
+## Como rodar de graça no Google Colab (para PCs fracos / sem GPU)
+
+Não tem placa de vídeo ou está em um PC fraco? Você pode rodar tanto o **`Q4_K_M` (~6 GB VRAM)** quanto o **`Q8_0` (~10 GB VRAM)** **100% de graça na GPU T4 (15 GB) do Google Colab** sem instalar nada no seu computador:
+
+1. Clique no botão **[Open In Colab](https://colab.research.google.com/github/Abraao-SPX/humanizador-ptbr-ml/blob/main/notebooks/03_testar_modelo_colab.ipynb)** acima.
+2. No Colab, vá em **Ambiente de execução → Alterar o tipo de ambiente de execução → GPU T4**.
+3. Escolha `MODEL_VARIANT = "Q8_0"` (máxima fidelidade) ou `"Q4_K_M"` (mais rápido) e clique em **Executar tudo** — o notebook baixa direto do Hugging Face, sobe o Ollama na nuvem e abre uma interface web (Gradio) pronta para usar!
+
+---
+
+## Como usar localmente em 1 comando (Ollama)
 
 ```bash
-ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf
+# Versão leve (Q4_K_M - 4,68 GB)
+ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M
+
+# Versão alta fidelidade (Q8_0 - 8,11 GB)
+ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0
 ```
 
 Ou criando um modelo local com o `Modelfile` oficial deste repositório (já calibrado com `SYSTEM_PROMPT` v4, template ChatML `non-thinking` e `temperature 0.75`):
