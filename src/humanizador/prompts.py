@@ -115,46 +115,52 @@ AI_STRUCTURAL_REWRITE_PROMPTS: dict[str, str] = {
         "típica de ChatGPT, mudando profundamente a sintaxe e a ordem das ideias: abra com "
         "uma frase introdutória genérica, decomponha o conteúdo em 3 a 4 tópicos com "
         "marcadores no formato '- **Tópico:** explicação...' e encerre com uma conclusão "
-        "clichê iniciada por 'Em suma,' ou 'Diante do exposto,'. Mantenha 100% dos números, "
-        "datas, siglas e termos técnicos do original sem inventar fatos e responda apenas "
-        "com o texto."
+        "clichê iniciada por 'Em suma,' ou 'Diante do exposto,'. Mantenha aproximadamente "
+        "o mesmo número de palavras do texto original (±10%), sem inflar nem resumir, "
+        "preserve 100% dos números, datas, siglas e termos técnicos do original sem inventar "
+        "fatos e responda apenas com o texto."
     ),
     "bullets_academico": (
         "Transforme o texto humano a seguir em uma resposta universitária artificial gerada "
         "por IA em português brasileiro, reestruturando completamente a ordem das frases: "
         "contextualize o tema com tom formal engessado, organize os argumentos em lista "
         "com marcadores em negrito ('- **Conceito:** ...') e finalize com uma síntese "
-        "impessoal. Preserve integralmente todos os números, datas, siglas e termos técnicos "
-        "originais sem inventar informações e responda apenas com o texto."
+        "impessoal. Mantenha aproximadamente o mesmo número de palavras do texto original "
+        "(±10%), sem inflar nem resumir, preserve integralmente todos os números, datas, "
+        "siglas e termos técnicos originais sem inventar informações e responda apenas com o texto."
     ),
     "chatgpt_discursivo": (
         "Reescreva o texto humano a seguir em português brasileiro com estilo discursivo "
         "típico de ChatGPT, alterando profundamente a estrutura sintática: inverta a ordem "
         "de apresentação das ideias, substitua construções diretas por voz passiva e "
         "insira conectivos artificiais como 'Nesse contexto,', 'Vale ressaltar que' e "
-        "'Por conseguinte,'. Preserve 100% dos números, datas, siglas e termos técnicos "
-        "sem inventar dados e entregue apenas o texto reescrito."
+        "'Por conseguinte,'. Mantenha aproximadamente o mesmo número de palavras do texto "
+        "original (±10%), sem inflar nem resumir, preserve 100% dos números, datas, siglas "
+        "e termos técnicos sem inventar dados e entregue apenas o texto reescrito."
     ),
     "academico_tcc_ia": (
         "Reescreva o texto humano a seguir em português brasileiro como um parágrafo de TCC "
         "gerado por IA, reordenando as orações em períodos simétricos e impessoais, com "
         "jargão acadêmico padronizado ('observa-se que', 'evidencia-se', 'cumpre destacar') "
-        "e fechamento generalizante. Mantenha 100% dos números, datas, siglas e termos "
-        "técnicos do original sem acrescentar dados novos e responda apenas com o texto."
+        "e fechamento generalizante. Mantenha aproximadamente o mesmo número de palavras do "
+        "texto original (±10%), sem inflar nem resumir, conserve 100% dos números, datas, "
+        "siglas e termos técnicos do original sem acrescentar dados novos e responda apenas com o texto."
     ),
     "corporativo_ia": (
         "Reescreva o texto humano a seguir em português brasileiro no tom executivo e "
         "padronizado de publicações de LinkedIn geradas por IA, reorganizando a sequência "
         "das ideias em frases previsíveis, voz institucional e transições formais ('além "
-        "disso', 'dessa maneira', 'portanto'). Conserve integralmente todos os números, "
-        "datas, siglas e termos técnicos sem inventar fatos e responda apenas com o texto."
+        "disso', 'dessa maneira', 'portanto'). Mantenha aproximadamente o mesmo número de "
+        "palavras do texto original (±10%), sem inflar nem resumir, conserve integralmente "
+        "todos os números, datas, siglas e termos técnicos sem inventar fatos e responda apenas com o texto."
     ),
     "resumo_ia_cliche": (
         "Reescreva o texto humano a seguir em português brasileiro como um resumo estruturado "
         "por IA, reescrevendo completamente a sintaxe e a ordem dos pontos e costurando o "
         "texto com conectivos clichês ('Nesse contexto,', 'Cabe destacar que', 'Ademais,', "
-        "'Em síntese,'). Preserve 100% dos números, datas, siglas e termos técnicos originais "
-        "sem inventar informações e responda apenas com o texto."
+        "'Em síntese,'). Mantenha aproximadamente o mesmo número de palavras do texto original "
+        "(±10%), sem inflar nem resumir, preserve 100% dos números, datas, siglas e termos "
+        "técnicos originais sem inventar informações e responda apenas com o texto."
     ),
 }
 
