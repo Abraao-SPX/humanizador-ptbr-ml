@@ -15,6 +15,14 @@ from humanizador.dataset import (
     to_conversational_records,
     validate_and_deduplicate_pairs,
 )
+from humanizador.dpo import (
+    DPO_FAILURE_MODES,
+    build_dpo_rejected,
+    corrupt_first_number,
+    invert_first_negation,
+    select_on_policy_dpo_pair,
+    truncate_as_oversummary,
+)
 from humanizador.evaluate import (
     count_ai_cliches,
     detect_repetition_loop,
@@ -47,10 +55,12 @@ from humanizador.filters import (
     validate_text_block,
 )
 from humanizador.pipeline import (
+    DEFAULT_MAX_CHUNK_WORDS,
     humanize_with_retry,
     postprocess_output,
     preprocess_ai_input,
     score_candidate,
+    split_text_into_chunks,
 )
 from humanizador.prompts import (
     ACTIVITY_REWRITE_PROMPTS,
@@ -61,23 +71,27 @@ from humanizador.prompts import (
     build_training_messages,
 )
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "ACTIVITY_REWRITE_PROMPTS",
     "AI_STRUCTURAL_REWRITE_PROMPTS",
     "AI_STYLE_PROMPTS",
+    "DEFAULT_MAX_CHUNK_WORDS",
+    "DPO_FAILURE_MODES",
     "DatasetReport",
     "SYSTEM_PROMPT",
     "TextPair",
     "WIKINEWS_PT_API_URL",
     "WIKIPEDIA_PT_API_URL",
     "__version__",
+    "build_dpo_rejected",
     "build_inference_messages",
     "build_training_messages",
     "chunk_into_paragraphs",
     "clean_text",
     "content_hash",
+    "corrupt_first_number",
     "count_ai_cliches",
     "count_em_dashes",
     "count_words",
@@ -101,17 +115,21 @@ __all__ = [
     "has_spurious_heading",
     "has_think_leak",
     "humanize_with_retry",
+    "invert_first_negation",
     "load_jsonl",
     "max_sentence_words",
     "postprocess_output",
     "preprocess_ai_input",
     "save_jsonl",
     "score_candidate",
+    "select_on_policy_dpo_pair",
     "sentence_length_std",
     "sequence_similarity",
+    "split_text_into_chunks",
     "split_train_eval",
     "strip_wiki_headings",
     "to_conversational_records",
+    "truncate_as_oversummary",
     "validate_and_deduplicate_pairs",
     "validate_pair",
     "validate_text_block",

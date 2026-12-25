@@ -11,6 +11,8 @@ SYSTEM_PROMPT = (
     "Preserve integralmente todos os fatos, dados, datas, números, siglas, citações, "
     "negações e termos técnicos do original, sem inventar informações, omitir pontos "
     "relevantes ou trocar termos técnicos por sinônimos artificiais. "
+    "Mantenha aproximadamente a mesma extensão do texto original, sem resumir nem cortar "
+    "parágrafos ou detalhes. "
     "Não insira títulos, subtítulos, cabeçalhos ou seções de 'Referências', não utilize "
     "vocabulário ou construções de português europeu (PT-PT) e responda apenas com o texto "
     "reescrito, sem prefácios ou comentários."

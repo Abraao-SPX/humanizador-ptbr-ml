@@ -7,7 +7,7 @@ from pathlib import Path
 
 from humanizador.dataset import load_jsonl, save_jsonl
 from humanizador.evaluate import generate_ollama
-from humanizador.pipeline import humanize_with_retry
+from humanizador.pipeline import DEFAULT_MAX_CHUNK_WORDS, humanize_with_retry
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -57,6 +57,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Timeout em segundos por chamada ao Ollama (padrão: 120).",
     )
     parser.add_argument(
+        "--max-chunk-words",
+        type=int,
+        default=DEFAULT_MAX_CHUNK_WORDS,
+        help=(
+            "Máximo de palavras por bloco antes de dividir automaticamente por parágrafos "
+            f"(padrão: {DEFAULT_MAX_CHUNK_WORDS})."
+        ),
+    )
+    parser.add_argument(
         "--show-metrics",
         action="store_true",
         help="Exibe métricas de qualidade, tentativas e score no stderr.",
@@ -70,7 +79,8 @@ def _print_metrics(result: dict[str, object], label: str | None = None) -> None:
     assert isinstance(metrics, dict)
     prefix = f"[{label}] " if label else ""
     print(
-        f"{prefix}passed={metrics['passed']} attempts={result['attempts']} "
+        f"{prefix}passed={metrics['passed']} chunks={result.get('chunks', 1)} "
+        f"attempts={result['attempts']} "
         f"score={result['score']} sim={metrics['sequence_similarity']} "
         f"cliches={metrics['ai_cliche_count']} em_dashes={metrics['em_dash_count']} "
         f"max_sent={metrics['max_sentence_words']} std={metrics['sentence_length_std']} "
@@ -97,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
             text=args.text,
             generator_fn=_generator,
             max_attempts=args.max_attempts,
+            max_chunk_words=args.max_chunk_words,
         )
         if args.output is not None:
             args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -118,10 +129,12 @@ def main(argv: list[str] | None = None) -> int:
                 text=source_text,
                 generator_fn=_generator,
                 max_attempts=args.max_attempts,
+                max_chunk_words=args.max_chunk_words,
             )
             out_record: dict[str, object] = {
                 **record,
                 "humanized_output": result["output"],
+                "chunks": result.get("chunks", 1),
                 "attempts": result["attempts"],
                 "score": result["score"],
             }
@@ -142,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
         text=raw_text,
         generator_fn=_generator,
         max_attempts=args.max_attempts,
+        max_chunk_words=args.max_chunk_words,
     )
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)

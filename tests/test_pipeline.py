@@ -3,12 +3,14 @@
 import pytest
 
 from humanizador.evaluate import evaluate_single_output
-from humanizador.filters import has_markdown_bullets
+from humanizador.filters import count_words, has_markdown_bullets
 from humanizador.pipeline import (
+    DEFAULT_MAX_CHUNK_WORDS,
     humanize_with_retry,
     postprocess_output,
     preprocess_ai_input,
     score_candidate,
+    split_text_into_chunks,
 )
 
 
@@ -139,3 +141,110 @@ def test_humanize_with_retry_returns_best_after_exhausting_attempts() -> None:
 
     with pytest.raises(ValueError, match="max_attempts"):
         humanize_with_retry(ai_input, fake_generator, max_attempts=0)
+
+    with pytest.raises(ValueError, match="max_chunk_words"):
+        humanize_with_retry(ai_input, fake_generator, max_chunk_words=0)
+
+
+def test_split_text_into_chunks_preserves_short_text_and_validates_limit() -> None:
+    assert DEFAULT_MAX_CHUNK_WORDS == 550
+    assert split_text_into_chunks("   ") == []
+
+    short_text = "Parágrafo curto em 2026 com dados validados."
+    assert split_text_into_chunks(short_text, max_words=550) == [short_text]
+
+    with pytest.raises(ValueError, match="max_words"):
+        split_text_into_chunks(short_text, max_words=0)
+
+
+def test_split_text_into_chunks_splits_by_paragraphs_and_oversized_sentences() -> None:
+    p1 = " ".join(["sistema"] * 12) + "."
+    p2 = " ".join(["projeto"] * 12) + "."
+    p3 = " ".join(["analise"] * 12) + "."
+    text = f"{p1}\n\n{p2}\n\n{p3}"
+
+    chunks = split_text_into_chunks(text, max_words=25)
+    assert len(chunks) == 2
+    assert chunks[0] == f"{p1}\n\n{p2}"
+    assert chunks[1] == p3
+    assert all(count_words(chunk) <= 25 for chunk in chunks)
+
+    # Parágrafo único maior que max_words deve quebrar por frase sem perder conteúdo
+    oversized_paragraph = (
+        "Primeira frase longa sobre arquitetura de software em 2025. "
+        "Segunda frase longa sobre bancos de dados relacionais em 2026. "
+        "Terceira frase longa sobre testes automatizados em Python."
+    )
+    sentence_chunks = split_text_into_chunks(oversized_paragraph, max_words=12)
+    assert len(sentence_chunks) == 3
+    assert all(count_words(chunk) <= 12 for chunk in sentence_chunks)
+    assert "2025" in sentence_chunks[0]
+    assert "2026" in sentence_chunks[1]
+    assert "Python" in sentence_chunks[2]
+
+
+def test_humanize_with_retry_chunks_long_text_automatically() -> None:
+    p1 = (
+        "Em 2025, a equipe de engenharia modernizou a arquitetura de microsserviços "
+        "e reduziu em 30% o tempo médio de resposta da API."
+    )
+    p2 = (
+        "Em 2026, o time de segurança validou todas as regras de LGPD "
+        "e eliminou 15 vulnerabilidades críticas em produção."
+    )
+    long_text = f"{p1}\n\n{p2}"
+
+    seen_prompts: list[str] = []
+
+    def fake_generator(prompt: str, _temperature: float) -> str:
+        seen_prompts.append(prompt)
+        if "2025" in prompt:
+            return (
+                "A equipe de engenharia atualizou toda a arquitetura de microsserviços em 2025. "
+                "Com essa mudança técnica, a resposta média da API caiu 30%."
+            )
+        return (
+            "O time de segurança revisou todas as exigências de conformidade com a LGPD em 2026. "
+            "Essa auditoria eliminou 15 falhas críticas em produção."
+        )
+
+    result = humanize_with_retry(
+        text=long_text,
+        generator_fn=fake_generator,
+        max_attempts=3,
+        max_chunk_words=25,
+    )
+
+    assert result["chunks"] == 2
+    assert result["attempts"] == 2
+    assert len(seen_prompts) == 2
+    assert "2025" in result["output"]
+    assert "30%" in result["output"]
+    assert "2026" in result["output"]
+    assert "LGPD" in result["output"]
+    assert "15" in result["output"]
+    assert "\n\n" in result["output"]
+    assert result["metrics"]["passed"] is True
+
+
+def test_humanize_with_retry_retries_when_output_loses_too_many_words() -> None:
+    ai_input = (
+        "Em 2025, a plataforma de ensino digital ampliou o acesso para 40 mil estudantes "
+        "em 12 estados brasileiros, reduzindo a evasão escolar em 18% ao longo do semestre."
+    )
+    too_short = "Em 2025, 40 mil alunos de 12 estados tiveram queda de 18% na evasão."
+    full_length = (
+        "A plataforma de ensino digital chegou a 40 mil estudantes espalhados por 12 estados "
+        "brasileiros em 2025. Ao longo do semestre, esse avanço ajudou a cortar a evasão escolar em 18%."
+    )
+    calls = 0
+
+    def fake_generator(_prompt: str, _temp: float) -> str:
+        nonlocal calls
+        calls += 1
+        return too_short if calls == 1 else full_length
+
+    result = humanize_with_retry(ai_input, fake_generator, max_attempts=3)
+    assert result["attempts"] == 2
+    assert result["output"] == full_length
+    assert result["metrics"]["length_ratio"] >= 0.85

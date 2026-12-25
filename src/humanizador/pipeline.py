@@ -10,6 +10,10 @@ from humanizador.filters import count_em_dashes, count_words, has_markdown_bulle
 _BULLET_LINE_RE = re.compile(r"^\s*(?:[-*•]\s+|\d{1,2}[.)]\s+)(.+)$")
 _BOLD_MARKUP_RE = re.compile(r"\*\*([^*]+)\*\*")
 _EM_DASH_SPACED_RE = re.compile(r"\s*(?:—| -- )\s*")
+_PARAGRAPH_SPLIT_RE = re.compile(r"\n\s*\n")
+_SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+")
+DEFAULT_MAX_CHUNK_WORDS = 550
+DEFAULT_MIN_LENGTH_RATIO = 0.85
 
 
 def _ensure_sentence_end(segment: str) -> str:
@@ -139,26 +143,100 @@ def score_candidate(metrics: dict[str, Any]) -> float:
     elif 0.25 <= similarity <= 0.65:
         score += 10.0
 
+    length_ratio = float(metrics.get("length_ratio", 1.0))
+    if length_ratio < DEFAULT_MIN_LENGTH_RATIO:
+        score -= (DEFAULT_MIN_LENGTH_RATIO - length_ratio) * 80.0
+    elif length_ratio > 1.25:
+        score -= (length_ratio - 1.25) * 40.0
+    elif 0.88 <= length_ratio <= 1.15:
+        score += 8.0
+
     burstiness = float(metrics.get("sentence_length_std", 0.0))
     score += min(burstiness, 12.0)
 
     return round(score, 3)
 
 
-def humanize_with_retry(
+def split_text_into_chunks(
     text: str,
+    max_words: int = DEFAULT_MAX_CHUNK_WORDS,
+) -> list[str]:
+    """Divide textos longos em blocos de até ``max_words`` palavras preservando parágrafos."""
+    if max_words < 1:
+        raise ValueError("max_words deve ser >= 1.")
+
+    stripped = text.strip()
+    if not stripped:
+        return []
+
+    if count_words(stripped) <= max_words:
+        return [stripped]
+
+    paragraphs = [p.strip() for p in _PARAGRAPH_SPLIT_RE.split(stripped) if p.strip()]
+    units: list[str] = []
+
+    for paragraph in paragraphs:
+        if count_words(paragraph) <= max_words:
+            units.append(paragraph)
+            continue
+
+        sentences = [s.strip() for s in _SENTENCE_BOUNDARY_RE.split(paragraph) if s.strip()]
+        current_sentences: list[str] = []
+        current_sentence_words = 0
+
+        for sentence in sentences:
+            sentence_words = count_words(sentence)
+            if sentence_words > max_words:
+                if current_sentences:
+                    units.append(" ".join(current_sentences))
+                    current_sentences = []
+                    current_sentence_words = 0
+                raw_words = sentence.split()
+                for idx in range(0, len(raw_words), max_words):
+                    units.append(" ".join(raw_words[idx : idx + max_words]))
+                continue
+
+            if current_sentences and current_sentence_words + sentence_words > max_words:
+                units.append(" ".join(current_sentences))
+                current_sentences = [sentence]
+                current_sentence_words = sentence_words
+            else:
+                current_sentences.append(sentence)
+                current_sentence_words += sentence_words
+
+        if current_sentences:
+            units.append(" ".join(current_sentences))
+
+    chunks: list[str] = []
+    current_chunk: list[str] = []
+    current_words = 0
+
+    for unit in units:
+        unit_words = count_words(unit)
+        if current_chunk and current_words + unit_words > max_words:
+            chunks.append("\n\n".join(current_chunk))
+            current_chunk = [unit]
+            current_words = unit_words
+        else:
+            current_chunk.append(unit)
+            current_words += unit_words
+
+    if current_chunk:
+        chunks.append("\n\n".join(current_chunk))
+
+    return chunks
+
+
+def _humanize_single_block(
+    original_text: str,
+    prepared_text: str,
     generator_fn: Callable[[str, float], str],
-    max_attempts: int = 3,
-    temperatures: tuple[float, ...] = (0.75, 0.85, 0.92),
-    max_similarity: float = 0.65,
+    max_attempts: int,
+    temp_schedule: tuple[float, ...],
+    max_similarity: float,
+    min_length_ratio: float = DEFAULT_MIN_LENGTH_RATIO,
 ) -> dict[str, Any]:
-    """Executa humanização com pré-processamento, pós-processamento e retry guiado por métricas."""
-    if max_attempts < 1:
-        raise ValueError("max_attempts deve ser >= 1.")
-
-    prepared_text = preprocess_ai_input(text)
-    temp_schedule = temperatures if temperatures else (0.75,)
-
+    """Executa retry guiado por métricas para um único bloco de texto."""
     best_output = ""
     best_metrics: dict[str, Any] = {}
     best_score = float("-inf")
@@ -167,7 +245,7 @@ def humanize_with_retry(
         temp = temp_schedule[min(attempt - 1, len(temp_schedule) - 1)]
         raw_output = generator_fn(prepared_text, temp)
         cleaned_output = postprocess_output(raw_output)
-        metrics = evaluate_single_output(text, cleaned_output)
+        metrics = evaluate_single_output(original_text, cleaned_output)
         score = score_candidate(metrics)
 
         if score > best_score:
@@ -178,6 +256,7 @@ def humanize_with_retry(
         if (
             metrics["passed"]
             and metrics["sequence_similarity"] <= max_similarity
+            and metrics["length_ratio"] >= min_length_ratio
             and metrics["ai_cliche_count"] == 0
             and metrics["em_dash_count"] <= 1
         ):
@@ -186,6 +265,7 @@ def humanize_with_retry(
                 "metrics": metrics,
                 "attempts": attempt,
                 "score": score,
+                "chunks": 1,
             }
 
     return {
@@ -193,4 +273,64 @@ def humanize_with_retry(
         "metrics": best_metrics,
         "attempts": max_attempts,
         "score": best_score,
+        "chunks": 1,
+    }
+
+
+def humanize_with_retry(
+    text: str,
+    generator_fn: Callable[[str, float], str],
+    max_attempts: int = 3,
+    temperatures: tuple[float, ...] = (0.75, 0.85, 0.92),
+    max_similarity: float = 0.65,
+    max_chunk_words: int | None = DEFAULT_MAX_CHUNK_WORDS,
+    min_length_ratio: float = DEFAULT_MIN_LENGTH_RATIO,
+) -> dict[str, Any]:
+    """Executa humanização com pré-processamento, chunking automático, pós-processamento e retry."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts deve ser >= 1.")
+    if max_chunk_words is not None and max_chunk_words < 1:
+        raise ValueError("max_chunk_words deve ser >= 1.")
+
+    prepared_text = preprocess_ai_input(text)
+    temp_schedule = temperatures if temperatures else (0.75,)
+
+    if max_chunk_words is None or count_words(prepared_text) <= max_chunk_words:
+        return _humanize_single_block(
+            original_text=text,
+            prepared_text=prepared_text,
+            generator_fn=generator_fn,
+            max_attempts=max_attempts,
+            temp_schedule=temp_schedule,
+            max_similarity=max_similarity,
+            min_length_ratio=min_length_ratio,
+        )
+
+    chunks = split_text_into_chunks(prepared_text, max_words=max_chunk_words)
+    chunk_outputs: list[str] = []
+    total_attempts = 0
+
+    for chunk in chunks:
+        chunk_result = _humanize_single_block(
+            original_text=chunk,
+            prepared_text=chunk,
+            generator_fn=generator_fn,
+            max_attempts=max_attempts,
+            temp_schedule=temp_schedule,
+            max_similarity=max_similarity,
+            min_length_ratio=min_length_ratio,
+        )
+        chunk_outputs.append(str(chunk_result["output"]))
+        total_attempts += int(chunk_result["attempts"])
+
+    combined_output = "\n\n".join(part for part in chunk_outputs if part).strip()
+    final_metrics = evaluate_single_output(text, combined_output)
+    final_score = score_candidate(final_metrics)
+
+    return {
+        "output": combined_output,
+        "metrics": final_metrics,
+        "attempts": total_attempts,
+        "score": final_score,
+        "chunks": len(chunks),
     }

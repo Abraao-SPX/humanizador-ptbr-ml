@@ -42,13 +42,15 @@ ollama run humanizador-ptbr "Nesse contexto, a energia solar cresceu 38% em 2025
 ```
 
 ### Uso recomendado com pipeline inteligente (CLI do repositório)
-Para resultados máximos (pré-processamento automático de listas com bullets `- **Tópico:**`, remoção de sobras de pontuação e *retry* automático caso a similaridade fique alta):
+Para resultados máximos (pré-processamento automático de listas com bullets `- **Tópico:**`, **chunking automático por parágrafos** para textos longos de até 10.000+ palavras dentro de `num_ctx 4096`, proteção contra encolhimento de palavras e *retry* automático caso a similaridade fique alta):
 
 ```bash
 git clone https://github.com/Abraao-SPX/humanizador-ptbr-ml.git
 cd humanizador-ptbr-ml
 pip install -e .
 python scripts/humanize.py --ollama-model humanizador-ptbr --text "Seu texto aqui..."
+# Para documentos longos (ex: relatórios técnicos ou artigos), o chunking automático (padrão 550 palavras/bloco) entra em ação:
+python scripts/humanize.py --ollama-model humanizador-ptbr --input relatorio_longo.txt --output relatorio_revisado.txt --show-metrics
 ```
 
 ---
