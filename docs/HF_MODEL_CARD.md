@@ -111,6 +111,34 @@ Avaliação controlada em **30 textos discursivos reais de matérias universitá
 
 ---
 
+## Novos Benchmarks (`v6 Q8_0` vs `Q4_K_M` e Textos Longos até 10.000 Palavras)
+
+### 1. Comparativo `Q4_K_M` vs `Q8_0` na `v6` (5 temas: Tecnologia, Saúde, Economia, Direito e Educação)
+
+Na **`v6`** (dataset unificado com `0,0%` de viés de resumo + DPO híbrido *on-policy* + *hard negatives* factuais), o benchmark *raw* (20 textos sem retry) subiu de `75,0%` (`v4`) para **`80,0%`**, com **`97,9%`** de preservação de extensão e **`0,00`** clichês. Na comparação direta de quantização nos mesmos 5 temas (`200` a `5.000` palavras):
+
+| Caso (Tema) | `v6 Q4_K_M` (`4,68 GB`) | **`v6 Q8_0` (`8,11 GB`)** | Diferença (`Q8_0` vs `Q4_K_M`) |
+| :--- | :---: | :---: | :---: |
+| **`200w` (Tecnologia)** | `0,0%` IA | **`0,0%` IA** (`0` clichês) | Empate em `0,0%` IA |
+| **`500w` (Saúde)** | `96,6%` IA | **`14,4%` IA** (`Human Written`) | **`-82,2 p.p.`** |
+| **`1.000w` (Economia)** | `27,8%` IA | **`24,2%` IA** (`0` clichês) | **`-3,6 p.p.`** |
+| **`3.000w` (Direito)** | `65,4%` IA | **`37,3%` IA** (`100%` números) | **`-28,1 p.p.`** |
+| **`5.000w` (Educação)** | `65,9%` IA | **`46,4%` IA** (`100%` números) | **`-19,5 p.p.`** |
+| **Média nos 5 temas** | `51,1%` IA | **`24,5%` IA** | **`-26,6 p.p.` a favor do `Q8_0`** |
+
+- **`0` alucinações numéricas em 100% dos 10 testes** (`Q4_K_M` e `Q8_0`).
+
+### 2. Validação de Textos Longos com Chunking Automático (`500` a `10.025` palavras, `num_ctx 4096`)
+
+| Tamanho de entrada | Pico de tokens (`num_ctx 4096`) | Números preservados | **ZeroGPT (% IA)** | Veredito |
+| :--- | :---: | :---: | :---: | :--- |
+| **`500` palavras** (`1` bloco) | `2.350 / 4.096` | `92,3%` | **`0,0%`** | **Human Written** |
+| **`1.500` palavras** (`2` blocos) | `2.958 / 4.096` | `97,0%` | **`2,0%`** | **Human Written** |
+| **`3.000` palavras** (`4` blocos) | `2.973 / 4.096` | **`100%`** | **`6,52%`** | **Human Written** |
+| **`10.025` palavras** (`14` blocos) | `2.956 / 4.096` | **`100%`** | **`3,54%`** *(5 fatias)* | **Human Written** |
+
+---
+
 ## Limitações e Uso Responsável
 
 - Por ser um modelo de **8B parâmetros quantizado em 4-bit (`Q4_K_M`)**, textos altamente técnicos podem ocasionalmente sofrer pequenas imprecisões pontuais; recomenda-se uma revisão humana rápida antes de publicação ou entrega final.
