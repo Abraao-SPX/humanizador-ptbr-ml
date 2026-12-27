@@ -4,12 +4,13 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Abraao-SPX/humanizador-ptbr-ml/ci.yml?branch=main&label=CI)](.github/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](pyproject.toml)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Qwen3--8B%20GGUF-FFD21E.svg?logo=huggingface&logoColor=black)](https://huggingface.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf)
+[![HF Downloads](https://img.shields.io/huggingface/downloads/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf?label=HF%20Downloads&color=FFD21E)](https://huggingface.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Abraao-SPX/humanizador-ptbr-ml/blob/main/notebooks/03_testar_modelo_colab.ipynb)
 
-> **Teste agora em 1 comando (Ollama):**
+> **Teste agora em 1 comando (Ollama — `system`, `template` e `params` carregados nativamente via `hf.co/`):**
 > ```bash
-> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M   # Leve (4,68 GB, GPU 8 GB)
-> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0     # Alta fidelidade (8,11 GB, GPU 12 GB+ / Colab T4)
+> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0     # Alta fidelidade (v6, 8,11 GB, GPU 12 GB+ / Colab T4)
+> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M   # Leve (v4, 4,68 GB, GPU 8 GB)
 > ```
 >
 > **PC fraco / sem GPU?** Clique em **Open In Colab** acima e rode **100% de graça na GPU T4 (15 GB)** do Google Colab (tanto `Q4_K_M` quanto `Q8_0` cabem com folga, sem precisar de Google Drive!).
@@ -17,6 +18,18 @@
 Pipeline open source de **curadoria de dados, validação, fine-tuning e avaliação** de modelos de linguagem (LLMs) para **reescrita natural e humanização de textos em Português Brasileiro (PT-BR)**, baseado em **`Qwen3-8B`** (`unsloth/Qwen3-8B`, com opção leve `unsloth/Qwen3-4B`) + **Unsloth + Google Colab Pro + Ollama**.
 
 O pipeline utiliza o **`Qwen3`** em modo **`non-thinking`** (`enable_thinking=False` no treino/chat template e `"think": false` no Ollama), garantindo respostas diretas e naturais em PT-BR sem blocos de raciocínio `<think>...</think>`.
+
+---
+
+## Exemplo: Antes vs. Depois
+
+> *Exemplo ilustrativo curado de [`data/examples/sample_pairs.jsonl`](data/examples/sample_pairs.jsonl), mostrando a preservação integral de números e datas (`2024`, `320`, `75%`, `42%`, `4 horas`, `50 minutos`) enquanto elimina clichês robóticos.*
+
+**Antes (texto com tom típico de IA):**
+> No cenário contemporâneo de engenharia de software, a adoção de testes automatizados consolidou-se como um pilar fundamental para a sustentabilidade de sistemas digitais. Em uma pesquisa realizada em 2024 com 320 equipes de desenvolvimento no Brasil, constatou-se que times com cobertura mínima de 75% nos módulos críticos reduziram em 42% a incidência de falhas em produção após cada nova entrega. Além disso, o tempo médio de recuperação de incidentes caiu de 4 horas para aproximadamente 50 minutos quando havia integração contínua ativa. Nesse contexto, investir em testes unitários e de integração deixa de representar um custo adicional e passa a configurar uma estratégia direta de previsibilidade operacional e economia de recursos ao longo do ciclo de vida da aplicação.
+
+**Depois (PT-BR natural e direto):**
+> Quem já precisou corrigir um bug urgente numa sexta-feira à noite sabe o valor real de uma boa suíte de testes automatizados. Um levantamento feito em 2024 com 320 equipes brasileiras de desenvolvimento mostrou que times que mantêm pelo menos 75% de cobertura nos módulos críticos enfrentam 42% menos falhas em produção depois de publicar atualizações. Com integração contínua rodando direito, o tempo médio para resolver um incidente também despencou: passou de 4 horas para cerca de 50 minutos. No dia a dia, escrever testes unitários e de integração não atrasa o projeto; pelo contrário, traz calma para o time, evita retrabalho caro e deixa cada deploy muito mais previsível.
 
 ---
 
@@ -39,32 +52,37 @@ O **humanizador-ptbr-ml** organiza o fluxo ponta a ponta com scripts reproduzív
 humanizador-ptbr-ml/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                  # Lint (Ruff), testes (Pytest) e scan de segredos (Gitleaks)
+│       └── ci.yml                       # Lint (Ruff), testes (Pytest) e scan de segredos (Gitleaks)
 ├── data/
 │   └── examples/
-│       ├── benchmark_ptbr.jsonl    # Benchmark (20 textos: escola, faculdade, TCC, bullets e multidomínio)
-│       └── sample_pairs.jsonl      # Amostra versionada no formato de treino/validação
+│       ├── benchmark_ptbr.jsonl         # Benchmark (20 textos: escola, faculdade, TCC, bullets e multidomínio)
+│       └── sample_pairs.jsonl           # Amostra versionada no formato de treino/validação
 ├── docs/
-│   └── HF_MODEL_CARD.md            # Model Card oficial publicado no Hugging Face Hub
+│   └── HF_MODEL_CARD.md                 # Model Card oficial publicado no Hugging Face Hub
 ├── notebooks/
-│   ├── 01_gerar_dataset_colab_pro.ipynb   # Dataset v4 100% humano revisado (sem FineWeb-2) + vLLM Qwen3-14B
-│   ├── 02_treinar_unsloth_colab_pro.ipynb # Fine-tuning v4 Qwen3-8B/4B (SFT + DPO leve) + benchmark + GGUF seguro
-│   ├── 03_testar_modelo_colab.ipynb       # Teste interativo v4 no Colab (Ollama GGUF + humanize_with_retry + Gradio)
-│   └── 04_publicar_huggingface_colab.ipynb # Publicação em CPU (0 GPU) do GGUF v4 + Model Card no Hugging Face Hub
+│   ├── 01_gerar_dataset_colab_pro.ipynb     # Dataset v4/v6 100% humano (sem viés de resumo) + vLLM Qwen3-14B
+│   ├── 02_treinar_unsloth_colab_pro.ipynb   # Fine-tuning v6 Qwen3-8B/4B (SFT + DPO híbrido + rollback) + GGUF Q8_0
+│   ├── 03_testar_modelo_colab.ipynb         # Teste interativo no Colab T4 (HF direto, Gradio com upload .txt e copiar)
+│   └── 04_publicar_huggingface_colab.ipynb  # Publicação em CPU (0 GPU) dos GGUFs + system/template/params + Model Card
 ├── ollama/
-│   └── Modelfile                   # Configuração pronta v4 para criar o modelo local no Ollama
+│   ├── Modelfile                        # Configuração pronta v4/v6 para criar o modelo local no Ollama
+│   └── hf/
+│       ├── params                       # Parâmetros JSON nativos para integração HF ↔ Ollama
+│       ├── system                       # System prompt sincronizado com src/humanizador/prompts.py
+│       └── template                     # Template Go ChatML non-thinking para integração HF ↔ Ollama
 ├── scripts/
-│   ├── prepare_human_corpus.py     # Limpeza e preparação de corpus humano em PT-BR
-│   ├── validate_dataset.py         # Validação de schema, qualidade e estatísticas do JSONL
-│   ├── evaluate_model.py           # Avaliação de saídas do modelo (ex.: via Ollama)
-│   └── humanize.py                 # CLI de produção v4 (preprocess + retry guiado por métricas + postprocess)
+│   ├── prepare_human_corpus.py          # Limpeza e preparação de corpus humano em PT-BR
+│   ├── validate_dataset.py              # Validação de schema, qualidade e estatísticas do JSONL
+│   ├── evaluate_model.py                # Avaliação de saídas do modelo (ex.: via Ollama)
+│   ├── humanize.py                      # Wrapper compatível para a CLI `humanizar`
+│   └── publish_hf_metadata.py           # Publica metadados (system/template/params/Modelfile/README) no HF
 ├── src/
-│   └── humanizador/                # Biblioteca principal (prompts, filters, dataset, evaluate, pipeline)
-├── tests/                          # Suíte de testes unitários com Pytest
-├── .env.example                    # Variáveis de ambiente opcionais (Ollama / HF)
+│   └── humanizador/                     # Biblioteca principal (cli, prompts, filters, dataset, dpo, evaluate, pipeline)
+├── tests/                               # Suíte de testes unitários com Pytest (incl. sincronismo HF/Ollama)
+├── .env.example                         # Variáveis de ambiente opcionais (Ollama / HF)
 ├── .gitignore
 ├── CONTRIBUTING.md
-├── LICENSE                         # Apache License 2.0
+├── LICENSE                              # Apache License 2.0
 ├── pyproject.toml
 ├── README.md
 └── SECURITY.md
@@ -134,48 +152,60 @@ python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --pred
 python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --ollama-model humanizador-ptbr
 ```
 
-### 4. Humanização em produção com pipeline v4 (`humanize.py`)
+### 4. Humanização em produção com pipeline v4/v6 (`humanizar` / `scripts/humanize.py`)
 
-Executa o pipeline completo de `src/humanizador/pipeline.py` (`preprocess_ai_input` → geração via Ollama com temperaturas progressivas → `postprocess_output` → `score_candidate` / `humanize_with_retry`), aceitando texto direto, arquivo `.txt` ou lote `.jsonl`:
+Executa o pipeline completo de `src/humanizador/pipeline.py` (`preprocess_ai_input` → **auto-chunking por parágrafos** → geração via Ollama com temperaturas progressivas → `postprocess_output` → `score_candidate` / `humanize_with_retry`), aceitando texto direto, arquivo `.txt` ou lote `.jsonl`:
 
 ```bash
-python scripts/humanize.py --help
+humanizar --help
 # Texto direto com exibição de métricas no stderr:
+humanizar --text "Nesse contexto, cabe destacar dois pontos: - **Eficiência:** reduz custos em 20%." --show-metrics
+# Equivalente via wrapper de script:
 python scripts/humanize.py --text "Nesse contexto, cabe destacar dois pontos: - **Eficiência:** reduz custos em 20%." --show-metrics
 # Processamento em lote (.jsonl) salvando em arquivo de saída:
-python scripts/humanize.py --input data/examples/benchmark_ptbr.jsonl --output data/processed/humanized.jsonl --show-metrics
+humanizar --input data/examples/benchmark_ptbr.jsonl --output data/processed/humanized.jsonl --show-metrics
+```
+
+### 5. Publicação leve de metadados e Model Card no Hugging Face (`publish_hf_metadata.py`)
+
+Atualiza apenas `system`, `template`, `params`, `Modelfile` e `README.md` no Hugging Face Hub sem reenviar os arquivos `.gguf`:
+
+```bash
+python scripts/publish_hf_metadata.py --dry-run   # Valida os 5 arquivos localmente
+pip install huggingface_hub
+python scripts/publish_hf_metadata.py             # Solicita HF_TOKEN via env ou getpass
 ```
 
 ---
 
-## Treinamento no Google Colab Pro (L4/A100) — Pipeline v4
+## Treinamento no Google Colab Pro (L4/A100) — Pipeline v4 → v6
 
-O pipeline **v4** foi calibrado para GPUs **NVIDIA L4 (24 GB)** ou **A100 (40/80 GB)** no Google Colab Pro, elevando a qualidade do corpus com **fontes 100% humanas revisadas (sem `FineWeb-2` bruto)**, **limite estrito de similaridade (`0.20 <= sequence_similarity <= 0.58`)**, **DPO leve anti-título pós-SFT** e **pipeline determinístico de inferência com retry (`src/humanizador/pipeline.py`)**:
+O pipeline **v4 → v6** foi calibrado para GPUs **NVIDIA L4 (24 GB)** ou **A100 (40/80 GB)** no Google Colab Pro, combinando **fontes 100% humanas revisadas (sem `FineWeb-2` bruto)**, **controle de viés de extensão (`0.82–1.18`)**, **DPO híbrido com rollback automático**, **exportação `Q8_0` / `Q4_K_M`** e **pipeline determinístico com auto-chunking (`src/humanizador/pipeline.py`)**:
 
-1. **Gerar o dataset v4 (`notebooks/01_gerar_dataset_colab_pro.ipynb`)**:
+1. **Gerar o dataset (`notebooks/01_gerar_dataset_colab_pro.ipynb`)**:
    - Coleta **5.000 blocos 100% humanos revisados** via Hugging Face (**zero `FineWeb-2` bruto**): **45% ENEM USP (`MIT`)** (`kamel-usp/aes_enem_dataset`, configs `JBCS2025`, `gradesThousand`, `PROPOR2024`, nota `>= 760`, sem parágrafo de proposta de intervenção), **35% Jornalismo PT-BR revisado** (`iara-project/news-articles-ptbr-dataset`) e **20% Wikipédia PT-BR longa** (`wikimedia/wikipedia`, `20231101.pt`, artigos `>= 800` palavras, atuando também como fallback automático).
-   - Aplica filtros rigorosos v4 em todos os blocos (`strip_wiki_headings`, sem bullets markdown, sem cabeçalhos espúrios, `max_sentence_words <= 55`, `count_em_dashes <= 1`).
+   - Aplica filtros rigorosos (`strip_wiki_headings`, sem bullets markdown, sem cabeçalhos espúrios, `max_sentence_words <= 55`, `count_em_dashes <= 1`) e correção de razão de comprimento na `v6` (`0.82–1.18`).
    - Executa um **passo único no vLLM (`Qwen/Qwen3-14B-AWQ`, `non-thinking`)** com os 6 perfis de `AI_STRUCTURAL_REWRITE_PROMPTS` (**35% com bullets** + **65% discursivos/acadêmicos/corporativos/resumo**), exigindo reestruturação sintática profunda (`sequence_similarity <= 0.58`) preservando 100% dos fatos, números, datas, siglas, negações e termos técnicos.
-   - Valida com filtro factual bidirecional (`check_factual_consistency=True`), faixa `0.20 <= sequence_similarity <= 0.58` e filtro anti-inversão de negação (`has_negation_mismatch`), salvando `raw_pairs.jsonl`, `train.jsonl` e `eval.jsonl` em `MyDrive/humanizador-ptbr-ml/data_v4/`.
+   - Valida com filtro factual bidirecional (`check_factual_consistency=True`), faixa `0.20 <= sequence_similarity <= 0.58` e filtro anti-inversão de negação (`has_negation_mismatch`), salvando `raw_pairs.jsonl`, `train.jsonl` e `eval.jsonl` no Google Drive.
 
-2. **Treinar (SFT + DPO leve) e exportar GGUF com segurança (`notebooks/02_treinar_unsloth_colab_pro.ipynb`)**:
+2. **Treinar (SFT + DPO híbrido) e exportar GGUF com segurança (`notebooks/02_treinar_unsloth_colab_pro.ipynb`)**:
    - **Etapa A (SFT)**: treina **`unsloth/Qwen3-8B`** (ou **`unsloth/Qwen3-4B`**) em **`bf16`** com **Unsloth**, LoRA `r=32`, `3` épocas, `lr=1.5e-4`, `warmup_ratio=0.08`, `eval_steps=40`, `EarlyStoppingCallback(patience=3)`, `enable_thinking=False` e `train_on_responses_only`.
-   - **Etapa B (DPO leve anti-título)**: constrói até `400` pares de preferência pós-SFT (`RUN_DPO=True`, `lr=5e-6`, `beta=0.1`, 1 época) penalizando título curto inventado na 1ª linha, cópia preguiçosa da entrada e clichês de IA com travessão (protegido por `try/except` para máxima resiliência).
-   - Avalia automaticamente nos 20 textos de **`data/examples/benchmark_ptbr.jsonl`** (`temperature=0.75, top_p=0.90, top_k=40, repetition_penalty=1.10`) aplicando `postprocess_output` e exibindo todas as métricas v4 (`pass_rate`, `avg_sequence_similarity`, `avg_sentence_length_std`, `spurious_heading_rate`, `avg_em_dash_count`, `avg_max_sentence_words`, `negation_mismatch_rate`).
-   - Exporta o **GGUF (`q4_k_m`)** primeiro no disco local da VM (`/content/gguf_local`), valida tamanho `> 1 GB` e copia com segurança para `MyDrive/humanizador-ptbr-ml/gguf_v4/` (`Qwen3-8B-v4.Q4_K_M.gguf`) com `os.sync()` + `drive.flush_and_unmount()` antes da desconexão.
+   - **Etapa B (DPO híbrido com rollback automático)**: usa `src/humanizador/dpo.py` para combinar candidatos *on-policy* com *hard negatives* factuais (corrupção de números, inversão de negação, *oversummary*, títulos inventados e clichês de IA), fazendo rollback para o checkpoint SFT se as métricas piorarem.
+   - Avalia automaticamente nos 20 textos de **`data/examples/benchmark_ptbr.jsonl`** (`temperature=0.75, top_p=0.90, top_k=40, repetition_penalty=1.10`) aplicando `postprocess_output` e exibindo todas as métricas (`pass_rate`, `avg_sequence_similarity`, `avg_sentence_length_std`, `spurious_heading_rate`, `avg_em_dash_count`, `avg_max_sentence_words`, `negation_mismatch_rate`).
+   - Exporta o **GGUF** primeiro no disco local da VM (`/content/gguf_local`), valida tamanho `> 1 GB` e copia com segurança para `MyDrive/humanizador-ptbr-ml/gguf_v6/` (`Qwen3-8B-v6.Q8_0.gguf`, com suporte também a `gguf_v4/Qwen3-8B-v4.Q4_K_M.gguf`) com `os.sync()` + `drive.flush_and_unmount()` antes da desconexão.
 
-3. **Testar interativamente com Gradio v4 (`notebooks/03_testar_modelo_colab.ipynb`)**:
-   - Localiza automaticamente o `.gguf` (`gguf_v4/` → `gguf_v3/` → `gguf_v2/` → `gguf_gguf/` → `gguf/`), sobe o **Ollama** com `ollama/Modelfile` (ou aciona fallback automático para `transformers` + `bitsandbytes` 4-bit) e usa **`humanize_with_retry`** (`src/humanizador/pipeline.py`) tanto no teste rápido quanto na interface **Gradio** (`share=True`), exibindo tentativas usadas, score e todas as métricas v4.
+3. **Testar interativamente com Gradio (`notebooks/03_testar_modelo_colab.ipynb`)**:
+   - Baixa diretamente do Hugging Face (ou localiza no Drive `gguf_v6/` → `gguf_v4/` → `gguf_v3/` → `gguf_v2/` → `gguf_gguf/` → `gguf/`), sobe o **Ollama** com `ollama/Modelfile` (substituindo dinamicamente a linha `FROM` via regex) e abre a nova interface **Gradio** com código oculto via Colab forms, **upload `.txt`**, **botão copiar**, exemplos prontos e **`humanize_with_retry`** com auto-chunking.
 
 ---
 
 ## Inferência Local com Ollama
 
-Com o arquivo `.gguf` exportado posicionado conforme o `ollama/Modelfile` (`MyDrive/humanizador-ptbr-ml/gguf_v4/` → `ollama/humanizador-ptbr-q4_k_m.gguf`), crie o modelo local, humanize textos com o pipeline v4 (`scripts/humanize.py`) e valide as saídas com a CLI de avaliação:
+Com o arquivo `.gguf` posicionado conforme o `ollama/Modelfile` (`ollama/Qwen3-8B-v6.Q8_0.gguf` por padrão, ou altere a linha `FROM` para `./Qwen3-8B-v4.Q4_K_M.gguf`), crie o modelo local, humanize textos com a CLI (`humanizar` / `scripts/humanize.py`) e valide as saídas:
 
 ```bash
 ollama create humanizador-ptbr -f ollama/Modelfile
-python scripts/humanize.py --text "Nesse contexto, a solução apresenta resultados significativos em 2026." --show-metrics
+humanizar --text "Nesse contexto, a solução apresenta resultados significativos em 2026." --show-metrics
 python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --ollama-model humanizador-ptbr
 ```
 
@@ -197,11 +227,12 @@ pytest -v
 
 - [x] **Fase 1**: Estrutura base do repositório open source, licença Apache 2.0, políticas de contribuição/segurança e CI (Ruff + Pytest + Gitleaks).
 - [x] **Fase 2**: Biblioteca `src/humanizador`, scripts de preparação/validação/avaliação, exemplos de dataset e testes unitários.
-- [x] **Fase 3**: Notebooks reproduzíveis para **Google Colab Pro** com **vLLM + Qwen3-14B** (geração de pares) e **Unsloth + `Qwen3-8B`/`Qwen3-4B`** (`bf16`, LoRA `r=32`, modo `non-thinking`, `train_on_responses_only` e exportação GGUF `q4_k_m`).
+- [x] **Fase 3**: Notebooks reproduzíveis para **Google Colab Pro** com **vLLM + Qwen3-14B** (geração de pares) e **Unsloth + `Qwen3-8B`/`Qwen3-4B`** (`bf16`, LoRA `r=32`, modo `non-thinking`, `train_on_responses_only` e exportação GGUF).
 - [x] **Fase 4**: **`Modelfile`** otimizado para **Ollama**, suporte nativo a Qwen3 (`"think": false` e detecção de vazamento `<think>`) e guia de inferência/avaliação local.
 - [x] **Fase 5 (v2)**: Dataset multidomínio com foco **60% escola/faculdade**, filtro factual bidirecional (números/siglas/cabeçalhos), benchmark de 20 textos (`benchmark_ptbr.jsonl`), exportação GGUF segura contra FUSE e Notebook 03 com **Gradio**.
 - [x] **Fase 6 (v3)**: Dataset **100% escrito por humanos reais** (ENEM USP, Corpus Carolina, CC-News PT e Wikipédia longa), reescrita estrutural em passo único no vLLM (35% com bullets), filtro de distância estrutural (`0.20 <= sequence_similarity <= 0.68`) e métricas de **burstiness** (`sentence_length_std`).
-- [x] **Fase 7 (v4)**: Dataset **100% humano revisado sem `FineWeb-2` bruto** (45% ENEM USP `>= 760` MIT, 35% Jornalismo PT-BR revisado, 20% Wikipédia longa `>= 800` palavras), `MAX_SIMILARITY=0.58`, filtro de inversão de negação, **DPO leve anti-título** pós-SFT, pipeline `src/humanizador/pipeline.py` (`preprocess_ai_input`, `postprocess_output`, `humanize_with_retry`) e CLI `scripts/humanize.py`.
+- [x] **Fase 7 (v4)**: Dataset **100% humano revisado sem `FineWeb-2` bruto** (45% ENEM USP `>= 760` MIT, 35% Jornalismo PT-BR revisado, 20% Wikipédia longa `>= 800` palavras), `MAX_SIMILARITY=0.58`, filtro de inversão de negação, **DPO leve anti-título** pós-SFT, pipeline `src/humanizador/pipeline.py` e CLI `scripts/humanize.py`.
+- [x] **Fase 8 (v5/v6 + HF Nativo)**: Auto-chunking por parágrafos (até 10.000+ palavras em `num_ctx 4096`), proteção contra viés de resumo (`0.82–1.18`), **DPO híbrido** (*on-policy* + *hard negatives* factuais) com rollback automático, exportação **`Q8_0`** (`8,11 GB`), UI Gradio aprimorada (upload `.txt`, copiar, exemplos), arquivos nativos **`ollama/hf/{system,template,params}`**, CLI instalada **`humanizar`** e testes de sincronismo.
 
 ---
 

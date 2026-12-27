@@ -4,22 +4,25 @@
 # Como usar localmente com o Ollama:
 #
 # 1. Após executar o notebook `notebooks/02_treinar_unsloth_colab_pro.ipynb`,
-#    baixe o arquivo `.gguf` gerado no Google Drive:
-#    `MyDrive/humanizador-ptbr-ml/gguf_v4/` -> renomeie ou copie para:
-#    `ollama/humanizador-ptbr-q4_k_m.gguf`
+#    baixe o arquivo `.gguf` gerado no Google Drive (ou direto do Hugging Face):
+#    - Alta fidelidade (padrão): `MyDrive/humanizador-ptbr-ml/gguf_v6/Qwen3-8B-v6.Q8_0.gguf`
+#    - Versão leve (4-bit):      `MyDrive/humanizador-ptbr-ml/gguf_v4/Qwen3-8B-v4.Q4_K_M.gguf`
+#    e coloque na pasta `ollama/`.
 #
 # 2. Na raiz do repositório, crie o modelo no Ollama:
 #    ollama create humanizador-ptbr -f ollama/Modelfile
 #
-# 3. Teste rapidamente pelo terminal (ou com o pipeline v4 de retry):
+# 3. Teste rapidamente pelo terminal (ou com o pipeline v4/v6 de retry):
 #    ollama run humanizador-ptbr "Nesse contexto, a solução apresenta resultados significativos em 2026."
+#    humanizar --text "Nesse contexto, a solução apresenta resultados significativos em 2026." --show-metrics
 #    python scripts/humanize.py --text "Nesse contexto, a solução apresenta resultados significativos em 2026." --show-metrics
 #
 # 4. Ou avalie via CLI do projeto (usando /api/chat):
 #    python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --ollama-model humanizador-ptbr
 # ==============================================================================
 
-FROM ./humanizador-ptbr-q4_k_m.gguf
+# Para a versão leve 4-bit, troque para: FROM ./Qwen3-8B-v4.Q4_K_M.gguf
+FROM ./Qwen3-8B-v6.Q8_0.gguf
 
 # Template ChatML compatível com Qwen3 em modo non-thinking.
 # O bloco vazio <think>\n\n</think>\n\n no turno do assistente impede
@@ -53,7 +56,7 @@ TEMPLATE """{{- $hasSystem := false }}
 
 SYSTEM """Você é um editor especializado em português brasileiro (PT-BR). Reescreva o texto recebido para que soe natural, fluido e humano em PT-BR, reestruturando a ordem e o ritmo das frases sem copiar a estrutura da entrada. Alterne frases curtas e diretas (6 a 12 palavras) com frases médias (18 a 25 palavras), usando pontos finais secos em vez de períodos longos presos por ponto e vírgula. Prefira ordem direta e voz ativa, evite travessões excessivos (—), clichês de IA e adjetivos pomposos, e converta listas com marcadores em parágrafos corridos. Preserve integralmente todos os fatos, dados, datas, números, siglas, citações, negações e termos técnicos do original, sem inventar informações, omitir pontos relevantes ou trocar termos técnicos por sinônimos artificiais. Mantenha aproximadamente a mesma extensão do texto original, sem resumir nem cortar parágrafos ou detalhes. Não insira títulos, subtítulos, cabeçalhos ou seções de 'Referências', não utilize vocabulário ou construções de português europeu (PT-PT) e responda apenas com o texto reescrito, sem prefácios ou comentários."""
 
-# Parâmetros calibrados para Qwen3 em modo non-thinking (v4)
+# Parâmetros calibrados para Qwen3 em modo non-thinking (v4/v6)
 PARAMETER temperature 0.75
 PARAMETER top_p 0.90
 PARAMETER top_k 40

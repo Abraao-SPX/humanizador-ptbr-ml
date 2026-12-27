@@ -3,17 +3,25 @@ license: apache-2.0
 language:
 - pt
 base_model: Qwen/Qwen3-8B
+datasets:
+- kamel-usp/aes_enem_dataset
+- iara-project/news-articles-ptbr-dataset
+- wikimedia/wikipedia
 tags:
 - gguf
 - ollama
 - qwen3
 - pt-br
 - portuguese
+- brazilian-portuguese
 - text-rewriting
+- paraphrase
 - humanizer
 - unsloth
 - dpo
 - sft
+- lm-studio
+- llama-cpp
 library_name: gguf
 pipeline_tag: text-generation
 ---
@@ -34,6 +42,20 @@ Modelo open source (`Apache 2.0`) ajustado a partir do **`Qwen/Qwen3-8B`** (SFT 
 | **`Qwen3-8B-v4.Q4_K_M.gguf`** | 4-bit | `4,68 GB` | `>= 6–8 GB` | **Versão leve** — ideal para PCs/notebooks locais com GPU de 8 GB ou uso rápido via Ollama |
 | **`Qwen3-8B-v6.Q8_0.gguf`** | 8-bit | `8,11 GB` | `>= 10–12 GB` (ou **Colab grátis T4 15 GB**) | **Alta fidelidade** — `pass_rate 80%` raw, `97,9%` de preservação de extensão, `0` clichês e `-26,6 p.p.` de detecção vs 4-bit |
 
+> **Por que `v4` no `Q4_K_M` e `v6` no `Q8_0`?** O `Q4_K_M` permanece na `v4` por entregar o melhor equilíbrio leve em 4-bit, enquanto o `Q8_0` traz a geração `v6` (correção de viés de comprimento/resumo + DPO híbrido *on-policy* e *hard negatives* factuais).
+
+---
+
+## Exemplo: Antes vs. Depois
+
+> *Exemplo ilustrativo curado do repositório (`data/examples/sample_pairs.jsonl`), demonstrando o padrão de transformação esperado: remove clichês robóticos, melhora ritmo/naturalidade e preserva integralmente os dados factuais (`2024`, `320`, `75%`, `42%`, `4 horas`, `50 minutos`).*
+
+**Antes (texto com tom típico de IA):**
+> No cenário contemporâneo de engenharia de software, a adoção de testes automatizados consolidou-se como um pilar fundamental para a sustentabilidade de sistemas digitais. Em uma pesquisa realizada em 2024 com 320 equipes de desenvolvimento no Brasil, constatou-se que times com cobertura mínima de 75% nos módulos críticos reduziram em 42% a incidência de falhas em produção após cada nova entrega. Além disso, o tempo médio de recuperação de incidentes caiu de 4 horas para aproximadamente 50 minutos quando havia integração contínua ativa. Nesse contexto, investir em testes unitários e de integração deixa de representar um custo adicional e passa a configurar uma estratégia direta de previsibilidade operacional e economia de recursos ao longo do ciclo de vida da aplicação.
+
+**Depois (PT-BR natural e direto):**
+> Quem já precisou corrigir um bug urgente numa sexta-feira à noite sabe o valor real de uma boa suíte de testes automatizados. Um levantamento feito em 2024 com 320 equipes brasileiras de desenvolvimento mostrou que times que mantêm pelo menos 75% de cobertura nos módulos críticos enfrentam 42% menos falhas em produção depois de publicar atualizações. Com integração contínua rodando direito, o tempo médio para resolver um incidente também despencou: passou de 4 horas para cerca de 50 minutos. No dia a dia, escrever testes unitários e de integração não atrasa o projeto; pelo contrário, traz calma para o time, evita retrabalho caro e deixa cada deploy muito mais previsível.
+
 ---
 
 ## Como rodar de graça no Google Colab (para PCs fracos / sem GPU)
@@ -48,15 +70,17 @@ Não tem placa de vídeo ou está em um PC fraco? Você pode rodar tanto o **`Q4
 
 ## Como usar localmente em 1 comando (Ollama)
 
-```bash
-# Versão leve (Q4_K_M - 4,68 GB)
-ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M
+Este repositório inclui os arquivos nativos da integração Hugging Face ↔ Ollama (**`system`**, **`template`** e **`params`**), portanto os comandos `ollama run hf.co/...` já carregam automaticamente o `SYSTEM_PROMPT` calibrado, o template ChatML em modo `non-thinking` (`<think>\n\n</think>\n\n`) e os parâmetros recomendados (`temperature 0.75`, `num_ctx 4096`):
 
+```bash
 # Versão alta fidelidade (Q8_0 - 8,11 GB)
 ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0
+
+# Versão leve (Q4_K_M - 4,68 GB)
+ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M
 ```
 
-Ou criando um modelo local com o `Modelfile` oficial deste repositório (já calibrado com `SYSTEM_PROMPT` v4, template ChatML `non-thinking` e `temperature 0.75`):
+Ou criando um modelo local com o `Modelfile` oficial deste repositório (por padrão aponta para `./Qwen3-8B-v6.Q8_0.gguf`; para usar a versão 4-bit, troque a linha `FROM` para `./Qwen3-8B-v4.Q4_K_M.gguf`):
 
 ```bash
 ollama create humanizador-ptbr -f Modelfile
@@ -70,15 +94,31 @@ Para resultados máximos (pré-processamento automático de listas com bullets `
 git clone https://github.com/Abraao-SPX/humanizador-ptbr-ml.git
 cd humanizador-ptbr-ml
 pip install -e .
+# Comando direto (após pip install -e .) ou via script:
+humanizar --ollama-model humanizador-ptbr --text "Seu texto aqui..."
 python scripts/humanize.py --ollama-model humanizador-ptbr --text "Seu texto aqui..."
 # Para documentos longos (ex: relatórios técnicos ou artigos), o chunking automático (padrão 550 palavras/bloco) entra em ação:
-python scripts/humanize.py --ollama-model humanizador-ptbr --input relatorio_longo.txt --output relatorio_revisado.txt --show-metrics
+humanizar --ollama-model humanizador-ptbr --input relatorio_longo.txt --output relatorio_revisado.txt --show-metrics
+```
+
+### Uso no LM Studio ou `llama.cpp` (`llama-server`)
+
+Para obter o mesmo comportamento fora do Ollama:
+- **System Prompt:** copie exatamente o conteúdo do arquivo [`system`](system) deste repositório.
+- **Modo `non-thinking`:** no `llama-server`, passe `--reasoning-budget 0` (ou mantenha `<think>\n\n</think>\n\n` no turno do assistente).
+- **Parâmetros recomendados:** `temperature 0.75`, `top_p 0.90`, `top_k 40`, `repeat_penalty 1.10`, `num_ctx 4096`.
+
+```bash
+# Exemplo com llama-server (llama.cpp)
+llama-server -m Qwen3-8B-v6.Q8_0.gguf -c 4096 --reasoning-budget 0 \
+  --temp 0.75 --top-p 0.90 --top-k 40 --repeat-penalty 1.10
 ```
 
 ---
 
-## Como o modelo foi treinado (`v4`)
+## Como o modelo foi treinado (`v4` → `v6`)
 
+### Base `v4` (`Qwen3-8B-v4.Q4_K_M.gguf`)
 1. **Dataset 100% escrito por humanos reais revisados (`2.399` pares de elite em `data_v4/`):**
    - **ENEM USP (`MIT`)** (`kamel-usp/aes_enem_dataset`, nota `>= 760`, sem parágrafo de proposta de intervenção)
    - **Jornalismo PT-BR revisado** (`iara-project/news-articles-ptbr-dataset`)
@@ -91,6 +131,11 @@ python scripts/humanize.py --ollama-model humanizador-ptbr --input relatorio_lon
    - `EarlyStopping` restaurou o melhor checkpoint (`step 280`, `Validation Loss = 0.9450`).
 3. **Etapa B — DPO Leve (`396` pares `chosen` vs `rejected`, `beta=0.1`, `lr=5e-6`):**
    - Penalizou diretamente títulos inventados na 1ª linha, cópia quase literal da entrada e clichês/travessões de IA (`rewards/accuracies = 100%`, `rewards/margins = 1.358`).
+
+### Evolução `v6` (`Qwen3-8B-v6.Q8_0.gguf`)
+- **Correção do viés de comprimento/resumo no dataset:** filtro de razão de palavras `0.82–1.18`, eliminando o viés de encurtamento (`0,0%` de viés de resumo).
+- **DPO híbrido com rollback automático:** combina candidatos *on-policy* com *hard negatives* factuais (corrupção numérica, inversão de negação e *oversummary*), com rollback automático caso o DPO piore as métricas do checkpoint SFT.
+- **Exportação em 8-bit (`Q8_0`, `8,11 GB`):** preserva a calibração da reescrita com queda drástica de detecção em textos médios e longos em comparação ao 4-bit.
 
 ---
 
@@ -141,7 +186,7 @@ Na **`v6`** (dataset unificado com `0,0%` de viés de resumo + DPO híbrido *on-
 
 ## Limitações e Uso Responsável
 
-- Por ser um modelo de **8B parâmetros quantizado em 4-bit (`Q4_K_M`)**, textos altamente técnicos podem ocasionalmente sofrer pequenas imprecisões pontuais; recomenda-se uma revisão humana rápida antes de publicação ou entrega final.
+- Por serem modelos de **8B parâmetros quantizados** (`v4 Q4_K_M` em 4-bit e `v6 Q8_0` em 8-bit), textos altamente técnicos podem ocasionalmente sofrer pequenas imprecisões pontuais (mais frequentes em 4-bit do que em 8-bit); recomenda-se uma revisão humana rápida antes de publicação ou entrega final.
 - Este projeto tem foco em **melhoria de fluidez, clareza e naturalidade editorial em Português do Brasil**, preservando o conteúdo factual original.
 
 ---
