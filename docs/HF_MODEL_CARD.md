@@ -146,7 +146,7 @@ llama-server -m Qwen3-8B-v6.Q8_0.gguf -c 4096 --reasoning-budget 0 \
 
 ### Base `v4` (`Qwen3-8B-v4.Q4_K_M.gguf`)
 1. **Dataset 100% escrito por humanos reais revisados (`2.399` pares de elite em `data_v4/`):**
-   - **ENEM USP (`MIT`)** (`kamel-usp/aes_enem_dataset`, nota `>= 760`, sem parágrafo de proposta de intervenção)
+   - **ENEM USP (`Apache 2.0`)** (`kamel-usp/aes_enem_dataset`, nota `>= 760`, sem parágrafo de proposta de intervenção)
    - **Jornalismo PT-BR revisado** (`iara-project/news-articles-ptbr-dataset`)
    - **Wikipédia PT-BR longa** (`wikimedia/wikipedia`, `20231101.pt`, `>= 800` palavras, sem cabeçalhos)
    - Entradas sintéticas ("IA-ês") geradas em passo único com `Qwen/Qwen3-14B-AWQ` via `vLLM` (incluindo listas com bullets e estilos discursivos/acadêmicos) e filtradas rigorosamente:
@@ -207,6 +207,14 @@ Na **`v6`** (dataset unificado com `0,0%` de viés de resumo + DPO híbrido *on-
 | **`1.500` palavras** (`2` blocos) | `2.958 / 4.096` | `97,0%` | **`2,0%`** | **Human Written** |
 | **`3.000` palavras** (`4` blocos) | `2.973 / 4.096` | **`100%`** | **`6,52%`** | **Human Written** |
 | **`10.025` palavras** (`14` blocos) | `2.956 / 4.096` | **`100%`** | **`3,54%`** *(5 fatias)* | **Human Written** |
+
+---
+
+## Fontes de Dados, Licenças e Atribuição
+
+- **[`kamel-usp/aes_enem_dataset`](https://huggingface.co/datasets/kamel-usp/aes_enem_dataset)** — **Apache 2.0** (USP / KAMEL).
+- **[`wikimedia/wikipedia`](https://huggingface.co/datasets/wikimedia/wikipedia) (`20231101.pt`)** — **CC BY-SA 4.0** / GFDL (atribuição: *© Contribuidores da Wikipédia em português*).
+- **[`iara-project/news-articles-ptbr-dataset`](https://huggingface.co/datasets/iara-project/news-articles-ptbr-dataset)** — licença **não declarada explicitamente** no Dataset Card do Hugging Face (utilizado apenas como referência estilística na geração de pares sintéticos; nenhum texto original do corpus é redistribuído neste repositório).
 
 ---
 

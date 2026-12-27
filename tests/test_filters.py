@@ -15,6 +15,7 @@ from humanizador.filters import (
     has_negation_mismatch,
     has_spurious_heading,
     max_sentence_words,
+    normalize_number_token,
     sequence_similarity,
     strip_wiki_headings,
     validate_pair,
@@ -383,3 +384,33 @@ def test_has_negation_mismatch() -> None:
         )
         is False
     )
+
+
+def test_normalize_number_token_and_extract_numbers_normalized() -> None:
+    assert normalize_number_token("1.500") == "1500"
+    assert normalize_number_token("1.200.000") == "1200000"
+    assert normalize_number_token("1.500,25") == "1500,25"
+    assert normalize_number_token("10 %") == "10%"
+    assert normalize_number_token("1,75") == "1,75"
+    assert normalize_number_token("1.3") == "1.3"
+    assert normalize_number_token("29/05/1919") == "29/05/1919"
+
+    text = "Em 29/05/1919 foram 1.500 casos, taxa de 10 %, total 1.200.000 e versão 1.3."
+    assert extract_numbers(text, normalize=True) == {
+        "29/05/1919",
+        "1500",
+        "10%",
+        "1200000",
+        "1.3",
+    }
+
+    ai_input = (
+        "No relatório de 2025, 1.500 empresas participaram da pesquisa e "
+        "alcançaram redução de 10 % nos custos operacionais ao longo do ano."
+    )
+    human_output = (
+        "O relatório de 2025 reuniu 1500 empresas brasileiras e apontou queda "
+        "de 10% nos custos operacionais durante todo o período avaliado."
+    )
+    ok, reasons = validate_pair(ai_input, human_output, min_words=10)
+    assert ok is True, reasons

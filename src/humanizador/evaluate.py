@@ -2,6 +2,7 @@
 
 import re
 import statistics
+import time
 from collections import Counter
 from typing import Any
 
@@ -82,7 +83,7 @@ def detect_repetition_loop(
 
 def find_hallucinated_numbers(ai_input: str, model_output: str) -> set[str]:
     """Retorna números presentes em ``model_output`` que não existem em ``ai_input``."""
-    return extract_numbers(model_output) - extract_numbers(ai_input)
+    return extract_numbers(model_output, normalize=True) - extract_numbers(ai_input, normalize=True)
 
 
 def find_hallucinated_acronyms(ai_input: str, model_output: str) -> set[str]:
@@ -131,8 +132,8 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
     output_words = count_words(cleaned_output)
     length_ratio = round(output_words / input_words, 3) if input_words > 0 else 0.0
 
-    input_numbers = extract_numbers(cleaned_input)
-    output_numbers = extract_numbers(cleaned_output)
+    input_numbers = extract_numbers(cleaned_input, normalize=True)
+    output_numbers = extract_numbers(cleaned_output, normalize=True)
     if not input_numbers:
         numbers_preserved_ratio = 1.0
     else:
@@ -287,8 +288,14 @@ def generate_ollama(
     host: str = "http://localhost:11434",
     timeout: int = 120,
     temperature: float | None = None,
+    num_ctx: int | None = None,
+    max_retries: int = 3,
+    retry_backoff: float = 1.0,
 ) -> str:
-    """Gera reescrita via endpoint ``/api/chat`` do Ollama."""
+    """Gera reescrita via endpoint ``/api/chat`` do Ollama com retry de rede."""
+    if max_retries < 1:
+        raise ValueError("max_retries deve ser >= 1.")
+
     url = f"{host.rstrip('/')}/api/chat"
     payload: dict[str, Any] = {
         "model": model,
@@ -296,13 +303,35 @@ def generate_ollama(
         "stream": False,
         "think": False,
     }
+    options: dict[str, Any] = {}
     if temperature is not None:
-        payload["options"] = {"temperature": temperature}
-    response = requests.post(url, json=payload, timeout=timeout)
-    response.raise_for_status()
-    data = response.json()
-    message = data.get("message", {})
-    content = message.get("content")
-    if not isinstance(content, str):
-        raise ValueError("Resposta inesperada do Ollama: campo 'message.content' ausente.")
-    return content.strip()
+        options["temperature"] = temperature
+    if num_ctx is not None:
+        options["num_ctx"] = num_ctx
+    if options:
+        payload["options"] = options
+
+    last_error: Exception | None = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = requests.post(url, json=payload, timeout=timeout)
+            response.raise_for_status()
+            data = response.json()
+            message = data.get("message", {})
+            content = message.get("content")
+            if not isinstance(content, str):
+                raise ValueError("Resposta inesperada do Ollama: campo 'message.content' ausente.")
+            return content.strip()
+        except requests.HTTPError as exc:
+            status_code = exc.response.status_code if exc.response is not None else None
+            if status_code is not None and 400 <= status_code < 500:
+                raise
+            last_error = exc
+        except requests.RequestException as exc:
+            last_error = exc
+
+        if attempt < max_retries and retry_backoff > 0:
+            time.sleep(retry_backoff * (2 ** (attempt - 1)))
+
+    assert last_error is not None
+    raise last_error

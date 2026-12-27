@@ -12,8 +12,34 @@ _BOLD_MARKUP_RE = re.compile(r"\*\*([^*]+)\*\*")
 _EM_DASH_SPACED_RE = re.compile(r"\s*(?:—| -- )\s*")
 _PARAGRAPH_SPLIT_RE = re.compile(r"\n\s*\n")
 _SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?])\s+")
+_CONTEXT_PREFIX_RE = re.compile(r"^\[Contexto anterior[^\]]*\]:\s*[^\n]*(?:\n+)?", re.IGNORECASE)
 DEFAULT_MAX_CHUNK_WORDS = 550
 DEFAULT_MIN_LENGTH_RATIO = 0.85
+
+
+def _extract_last_sentence(text: str, max_words: int = 35) -> str:
+    """Extrai a última frase não vazia de um bloco para continuidade entre chunks."""
+    stripped = text.strip()
+    if not stripped:
+        return ""
+    sentences = [s.strip() for s in _SENTENCE_BOUNDARY_RE.split(stripped) if s.strip()]
+    if not sentences:
+        return ""
+    last = sentences[-1]
+    words = last.split()
+    if len(words) > max_words:
+        return " ".join(words[-max_words:])
+    return last
+
+
+def _strip_echoed_context(output: str, prev_sentence: str) -> str:
+    """Remove eco acidental do cabeçalho de contexto ou da frase anterior."""
+    cleaned = _CONTEXT_PREFIX_RE.sub("", output.strip()).strip()
+    if prev_sentence:
+        norm_prev = prev_sentence.strip()
+        if cleaned.startswith(norm_prev):
+            cleaned = cleaned[len(norm_prev) :].lstrip()
+    return cleaned
 
 
 def _ensure_sentence_end(segment: str) -> str:
@@ -235,6 +261,7 @@ def _humanize_single_block(
     temp_schedule: tuple[float, ...],
     max_similarity: float,
     min_length_ratio: float = DEFAULT_MIN_LENGTH_RATIO,
+    context_to_strip: str = "",
 ) -> dict[str, Any]:
     """Executa retry guiado por métricas para um único bloco de texto."""
     best_output = ""
@@ -245,6 +272,8 @@ def _humanize_single_block(
         temp = temp_schedule[min(attempt - 1, len(temp_schedule) - 1)]
         raw_output = generator_fn(prepared_text, temp)
         cleaned_output = postprocess_output(raw_output)
+        if context_to_strip:
+            cleaned_output = _strip_echoed_context(cleaned_output, context_to_strip)
         metrics = evaluate_single_output(original_text, cleaned_output)
         score = score_candidate(metrics)
 
@@ -285,6 +314,7 @@ def humanize_with_retry(
     max_similarity: float = 0.65,
     max_chunk_words: int | None = DEFAULT_MAX_CHUNK_WORDS,
     min_length_ratio: float = DEFAULT_MIN_LENGTH_RATIO,
+    carry_context: bool = False,
 ) -> dict[str, Any]:
     """Executa humanização com pré-processamento, chunking automático, pós-processamento e retry."""
     if max_attempts < 1:
@@ -310,15 +340,26 @@ def humanize_with_retry(
     chunk_outputs: list[str] = []
     total_attempts = 0
 
-    for chunk in chunks:
+    for idx, chunk in enumerate(chunks):
+        prev_sentence = ""
+        prepared_block = chunk
+        if carry_context and idx > 0 and chunk_outputs:
+            prev_sentence = _extract_last_sentence(chunk_outputs[-1])
+            if prev_sentence:
+                prepared_block = (
+                    "[Contexto anterior — apenas referência de continuidade, "
+                    f"não repita nem reescreva]: {prev_sentence}\n\n{chunk}"
+                )
+
         chunk_result = _humanize_single_block(
             original_text=chunk,
-            prepared_text=chunk,
+            prepared_text=prepared_block,
             generator_fn=generator_fn,
             max_attempts=max_attempts,
             temp_schedule=temp_schedule,
             max_similarity=max_similarity,
             min_length_ratio=min_length_ratio,
+            context_to_strip=prev_sentence,
         )
         chunk_outputs.append(str(chunk_result["output"]))
         total_attempts += int(chunk_result["attempts"])

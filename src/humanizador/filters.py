@@ -18,6 +18,8 @@ _SCRAPING_BRACKETS_RE = re.compile(
 )
 _WORD_RE = re.compile(r"\b\w+(?:[-']\w+)*\b", re.UNICODE)
 _NUMBER_RE = re.compile(r"\d+(?:[.,:/]\d+)*%?")
+_NUMBER_WITH_SPACED_PERCENT_RE = re.compile(r"\d+(?:[.,:/]\d+)*(?:\s*%)?")
+_PTBR_THOUSAND_DOT_RE = re.compile(r"(?<=\d)\.(?=\d{3}(?:\.\d{3})*(?:$|[,%/:]))")
 _ACRONYM_RE = re.compile(r"\b[A-Z]{2,6}\b")
 _BROKEN_PUNCT_RE = re.compile(r"[ \t]+[.,](?!\d)")
 _BOLD_LINE_RE = re.compile(r"^\*\*[^*]+\*\*$")
@@ -382,9 +384,17 @@ def has_enem_intervention_cliche(text: str) -> bool:
     return any(pattern.search(text) for pattern in _ENEM_INTERVENTION_PATTERNS)
 
 
-def extract_numbers(text: str) -> set[str]:
+def normalize_number_token(token: str) -> str:
+    """Normaliza separadores de milhar PT-BR (``1.500`` -> ``1500``) e espaço antes de ``%``."""
+    compact = re.sub(r"\s+%", "%", token.strip())
+    return _PTBR_THOUSAND_DOT_RE.sub("", compact)
+
+
+def extract_numbers(text: str, *, normalize: bool = False) -> set[str]:
     """Extrai números, datas e percentuais do texto para checagem factual."""
-    return set(_NUMBER_RE.findall(text))
+    if not normalize:
+        return set(_NUMBER_RE.findall(text))
+    return {normalize_number_token(match) for match in _NUMBER_WITH_SPACED_PERCENT_RE.findall(text)}
 
 
 def extract_acronyms(text: str) -> set[str]:
@@ -467,7 +477,10 @@ def validate_pair(
                 reasons.append(f"length_ratio_out_of_range:{ratio:.2f}")
 
         if check_factual_consistency:
-            hallucinated_numbers = sorted(extract_numbers(human_output) - extract_numbers(ai_input))
+            hallucinated_numbers = sorted(
+                extract_numbers(human_output, normalize=True)
+                - extract_numbers(ai_input, normalize=True)
+            )
             if hallucinated_numbers:
                 reasons.append(
                     f"human_output:hallucinated_numbers:{','.join(hallucinated_numbers)}"

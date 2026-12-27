@@ -210,7 +210,7 @@ python scripts/publish_hf_metadata.py             # Solicita HF_TOKEN via env ou
 O pipeline **v4 → v6** foi calibrado para GPUs **NVIDIA L4 (24 GB)** ou **A100 (40/80 GB)** no Google Colab Pro, combinando **fontes 100% humanas revisadas (sem `FineWeb-2` bruto)**, **controle de viés de extensão (`0.82–1.18`)**, **DPO híbrido com rollback automático**, **exportação `Q8_0` / `Q4_K_M`** e **pipeline determinístico com auto-chunking (`src/humanizador/pipeline.py`)**:
 
 1. **Gerar o dataset (`notebooks/01_gerar_dataset_colab_pro.ipynb`)**:
-   - Coleta **5.000 blocos 100% humanos revisados** via Hugging Face (**zero `FineWeb-2` bruto**): **45% ENEM USP (`MIT`)** (`kamel-usp/aes_enem_dataset`, configs `JBCS2025`, `gradesThousand`, `PROPOR2024`, nota `>= 760`, sem parágrafo de proposta de intervenção), **35% Jornalismo PT-BR revisado** (`iara-project/news-articles-ptbr-dataset`) e **20% Wikipédia PT-BR longa** (`wikimedia/wikipedia`, `20231101.pt`, artigos `>= 800` palavras, atuando também como fallback automático).
+   - Coleta **5.000 blocos 100% humanos revisados** via Hugging Face (**zero `FineWeb-2` bruto**): **45% ENEM USP (`Apache 2.0`)** (`kamel-usp/aes_enem_dataset`, configs `JBCS2025`, `gradesThousand`, `PROPOR2024`, nota `>= 760`, sem parágrafo de proposta de intervenção), **35% Jornalismo PT-BR revisado** (`iara-project/news-articles-ptbr-dataset`) e **20% Wikipédia PT-BR longa** (`wikimedia/wikipedia`, `20231101.pt`, artigos `>= 800` palavras, atuando também como fallback automático).
    - Aplica filtros rigorosos (`strip_wiki_headings`, sem bullets markdown, sem cabeçalhos espúrios, `max_sentence_words <= 55`, `count_em_dashes <= 1`) e correção de razão de comprimento na `v6` (`0.82–1.18`).
    - Executa um **passo único no vLLM (`Qwen/Qwen3-14B-AWQ`, `non-thinking`)** com os 6 perfis de `AI_STRUCTURAL_REWRITE_PROMPTS` (**35% com bullets** + **65% discursivos/acadêmicos/corporativos/resumo**), exigindo reestruturação sintática profunda (`sequence_similarity <= 0.58`) preservando 100% dos fatos, números, datas, siglas, negações e termos técnicos.
    - Valida com filtro factual bidirecional (`check_factual_consistency=True`), faixa `0.20 <= sequence_similarity <= 0.58` e filtro anti-inversão de negação (`has_negation_mismatch`), salvando `raw_pairs.jsonl`, `train.jsonl` e `eval.jsonl` no Google Drive.
@@ -263,8 +263,16 @@ pytest -v
 - [x] **Fase 4**: **`Modelfile`** otimizado para **Ollama**, suporte nativo a Qwen3 (`"think": false` e detecção de vazamento `<think>`) e guia de inferência/avaliação local.
 - [x] **Fase 5 (v2)**: Dataset multidomínio com foco **60% escola/faculdade**, filtro factual bidirecional (números/siglas/cabeçalhos), benchmark de 20 textos (`benchmark_ptbr.jsonl`), exportação GGUF segura contra FUSE e Notebook 03 com **Gradio**.
 - [x] **Fase 6 (v3)**: Dataset **100% escrito por humanos reais** (ENEM USP, Corpus Carolina, CC-News PT e Wikipédia longa), reescrita estrutural em passo único no vLLM (35% com bullets), filtro de distância estrutural (`0.20 <= sequence_similarity <= 0.68`) e métricas de **burstiness** (`sentence_length_std`).
-- [x] **Fase 7 (v4)**: Dataset **100% humano revisado sem `FineWeb-2` bruto** (45% ENEM USP `>= 760` MIT, 35% Jornalismo PT-BR revisado, 20% Wikipédia longa `>= 800` palavras), `MAX_SIMILARITY=0.58`, filtro de inversão de negação, **DPO leve anti-título** pós-SFT, pipeline `src/humanizador/pipeline.py` e CLI `scripts/humanize.py`.
+- [x] **Fase 7 (v4)**: Dataset **100% humano revisado sem `FineWeb-2` bruto** (45% ENEM USP `>= 760` Apache 2.0, 35% Jornalismo PT-BR revisado, 20% Wikipédia longa `>= 800` palavras), `MAX_SIMILARITY=0.58`, filtro de inversão de negação, **DPO leve anti-título** pós-SFT, pipeline `src/humanizador/pipeline.py` e CLI `scripts/humanize.py`.
 - [x] **Fase 8 (v5/v6 + HF Nativo)**: Auto-chunking por parágrafos (até 10.000+ palavras em `num_ctx 4096`), proteção contra viés de resumo (`0.82–1.18`), **DPO híbrido** (*on-policy* + *hard negatives* factuais) com rollback automático, exportação **`Q8_0`** (`8,11 GB`), UI Gradio aprimorada (upload `.txt`, copiar, exemplos), arquivos nativos **`ollama/hf/{system,template,params}`**, CLI instalada **`humanizar`** e testes de sincronismo.
+
+---
+
+## Fontes de Dados, Licenças e Atribuição
+
+- **[`kamel-usp/aes_enem_dataset`](https://huggingface.co/datasets/kamel-usp/aes_enem_dataset)** — **Apache 2.0** (USP / KAMEL).
+- **[`wikimedia/wikipedia`](https://huggingface.co/datasets/wikimedia/wikipedia) (`20231101.pt`)** — **CC BY-SA 4.0** / GFDL (atribuição: *© Contribuidores da Wikipédia em português*).
+- **[`iara-project/news-articles-ptbr-dataset`](https://huggingface.co/datasets/iara-project/news-articles-ptbr-dataset)** — licença **não declarada explicitamente** no Dataset Card do Hugging Face (utilizado apenas como referência estilística na geração de pares sintéticos; nenhum texto original do corpus é redistribuído neste repositório).
 
 ---
 

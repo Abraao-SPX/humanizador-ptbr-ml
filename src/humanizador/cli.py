@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from humanizador.dataset import load_jsonl, save_jsonl
+from humanizador.dataset import load_jsonl
 from humanizador.evaluate import generate_ollama
 from humanizador.pipeline import DEFAULT_MAX_CHUNK_WORDS, humanize_with_retry
 
@@ -66,6 +66,28 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--num-ctx",
+        type=int,
+        default=None,
+        help="Tamanho opcional da janela de contexto (num_ctx) enviado ao Ollama.",
+    )
+    parser.add_argument(
+        "--network-retries",
+        type=int,
+        default=3,
+        help="Tentativas máximas em erros transitórios de rede/timeout no Ollama (padrão: 3).",
+    )
+    parser.add_argument(
+        "--carry-context",
+        action="store_true",
+        help="Envia a última frase do bloco anterior como referência só-leitura entre chunks.",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="No modo .jsonl com --output, retoma a partir dos registros já gravados.",
+    )
+    parser.add_argument(
         "--show-metrics",
         action="store_true",
         help="Exibe métricas de qualidade, tentativas e score no stderr.",
@@ -100,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
             host=args.ollama_host,
             timeout=args.timeout,
             temperature=temperature,
+            num_ctx=args.num_ctx,
+            max_retries=args.network_retries,
         )
 
     if args.text is not None:
@@ -108,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
             generator_fn=_generator,
             max_attempts=args.max_attempts,
             max_chunk_words=args.max_chunk_words,
+            carry_context=args.carry_context,
         )
         if args.output is not None:
             args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -122,14 +147,23 @@ def main(argv: list[str] | None = None) -> int:
     input_path: Path = args.input
     if input_path.suffix.lower() == ".jsonl":
         records = load_jsonl(input_path)
-        enriched: list[dict[str, object]] = []
-        for idx, record in enumerate(records):
+        start_idx = 0
+        file_mode = "w"
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            if args.resume and args.output.exists():
+                existing = load_jsonl(args.output)
+                start_idx = len(existing)
+                file_mode = "a"
+
+        def _process_record(idx: int, record: dict[str, object]) -> dict[str, object]:
             source_text = str(record.get("ai_input") or record.get("text") or "")
             result = humanize_with_retry(
                 text=source_text,
                 generator_fn=_generator,
                 max_attempts=args.max_attempts,
                 max_chunk_words=args.max_chunk_words,
+                carry_context=args.carry_context,
             )
             out_record: dict[str, object] = {
                 **record,
@@ -141,13 +175,18 @@ def main(argv: list[str] | None = None) -> int:
             if args.show_metrics:
                 out_record["metrics"] = result["metrics"]
                 _print_metrics(result, label=f"item {idx}")
-            enriched.append(out_record)
+            return out_record
 
         if args.output is not None:
-            save_jsonl(enriched, args.output)
+            with args.output.open(file_mode, encoding="utf-8") as handle:
+                for idx in range(start_idx, len(records)):
+                    out_record = _process_record(idx, records[idx])
+                    handle.write(json.dumps(out_record, ensure_ascii=False) + "\n")
+                    handle.flush()
         else:
-            for item in enriched:
-                print(json.dumps(item, ensure_ascii=False))
+            for idx, record in enumerate(records):
+                out_record = _process_record(idx, record)
+                print(json.dumps(out_record, ensure_ascii=False))
         return 0
 
     raw_text = input_path.read_text(encoding="utf-8")
@@ -156,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         generator_fn=_generator,
         max_attempts=args.max_attempts,
         max_chunk_words=args.max_chunk_words,
+        carry_context=args.carry_context,
     )
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)

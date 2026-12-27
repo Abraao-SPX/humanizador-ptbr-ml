@@ -248,3 +248,47 @@ def test_humanize_with_retry_retries_when_output_loses_too_many_words() -> None:
     assert result["attempts"] == 2
     assert result["output"] == full_length
     assert result["metrics"]["length_ratio"] >= 0.85
+
+
+def test_humanize_with_retry_carry_context_and_strips_echo() -> None:
+    p1 = (
+        "Em 2025, a equipe de engenharia modernizou a arquitetura de microsserviços "
+        "e reduziu em 30% o tempo médio de resposta da API."
+    )
+    p2 = (
+        "Em 2026, o time de segurança validou todas as regras de LGPD "
+        "e eliminou 15 vulnerabilidades críticas em produção."
+    )
+    long_text = f"{p1}\n\n{p2}"
+    seen_prompts: list[str] = []
+
+    def fake_generator(prompt: str, _temp: float) -> str:
+        seen_prompts.append(prompt)
+        if len(seen_prompts) == 1:
+            return (
+                "A equipe de engenharia atualizou toda a arquitetura de microsserviços em 2025. "
+                "Com essa mudança técnica, a resposta média da API caiu 30%."
+            )
+        return (
+            "[Contexto anterior — apenas referência de continuidade, não repita nem reescreva]: "
+            "Com essa mudança técnica, a resposta média da API caiu 30%.\n\n"
+            "O time de segurança revisou todas as exigências de conformidade com a LGPD em 2026. "
+            "Essa auditoria eliminou 15 falhas críticas em produção."
+        )
+
+    result = humanize_with_retry(
+        text=long_text,
+        generator_fn=fake_generator,
+        max_attempts=3,
+        max_chunk_words=25,
+        carry_context=True,
+    )
+
+    assert len(seen_prompts) == 2
+    assert "[Contexto anterior" in seen_prompts[1]
+    assert "Com essa mudança técnica, a resposta média da API caiu 30%." in seen_prompts[1]
+    assert "[Contexto anterior" not in result["output"]
+    assert (
+        result["output"].count("Com essa mudança técnica, a resposta média da API caiu 30%.") == 1
+    )
+    assert result["metrics"]["passed"] is True

@@ -2,6 +2,9 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+import requests
+
 from humanizador.evaluate import (
     count_ai_cliches,
     detect_repetition_loop,
@@ -291,3 +294,60 @@ def test_evaluate_v4_negation_long_sentence_em_dash_and_temperature() -> None:
         generate_ollama("Entrada.", model="humanizador-ptbr")
     _, kwargs_no_t = mock_post_no_t.call_args
     assert "options" not in kwargs_no_t["json"]
+
+
+def test_evaluate_single_output_normalizes_numbers_and_percent() -> None:
+    ai_input = "Em 2025, 1.500 participantes registraram ganho de 10 % em eficiência."
+    model_output = "No ano de 2025, 1500 participantes atingiram avanço de 10% em eficiência."
+    result = evaluate_single_output(ai_input, model_output)
+    assert result["hallucinated_numbers"] == []
+    assert result["numbers_preserved_ratio"] == 1.0
+    assert result["passed"] is True
+
+
+def test_generate_ollama_num_ctx_and_network_retries() -> None:
+    ok_resp = MagicMock()
+    ok_resp.json.return_value = {"message": {"content": "Resposta ok."}}
+    ok_resp.raise_for_status.return_value = None
+
+    err_500 = requests.HTTPError("500 Server Error")
+    err_500.response = MagicMock(status_code=500)
+    resp_500 = MagicMock()
+    resp_500.raise_for_status.side_effect = err_500
+
+    with (
+        patch(
+            "humanizador.evaluate.requests.post",
+            side_effect=[requests.ConnectionError("boom"), resp_500, ok_resp],
+        ) as mock_post,
+        patch("humanizador.evaluate.time.sleep") as mock_sleep,
+    ):
+        output = generate_ollama(
+            "Entrada.",
+            model="humanizador-ptbr",
+            temperature=0.8,
+            num_ctx=4096,
+            max_retries=3,
+            retry_backoff=0.5,
+        )
+
+    assert output == "Resposta ok."
+    assert mock_post.call_count == 3
+    assert mock_sleep.call_count == 2
+    assert mock_post.call_args.kwargs["json"]["options"] == {
+        "temperature": 0.8,
+        "num_ctx": 4096,
+    }
+
+    err_404 = requests.HTTPError("404 Not Found")
+    err_404.response = MagicMock(status_code=404)
+    resp_404 = MagicMock()
+    resp_404.raise_for_status.side_effect = err_404
+
+    with (
+        patch("humanizador.evaluate.requests.post", return_value=resp_404) as mock_post_404,
+        pytest.raises(requests.HTTPError),
+    ):
+        generate_ollama("Entrada.", model="inexistente", max_retries=3, retry_backoff=0.1)
+
+    assert mock_post_404.call_count == 1
