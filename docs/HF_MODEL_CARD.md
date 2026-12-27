@@ -58,19 +58,34 @@ Modelo open source (`Apache 2.0`) ajustado a partir do **`Qwen/Qwen3-8B`** (SFT 
 
 ---
 
-## Como rodar de graça no Google Colab (para PCs fracos / sem GPU)
+## Como usar corretamente no Google Colab (grátis na GPU T4 — PC fraco / sem GPU)
 
-Não tem placa de vídeo ou está em um PC fraco? Você pode rodar tanto o **`Q4_K_M` (~6 GB VRAM)** quanto o **`Q8_0` (~10 GB VRAM)** **100% de graça na GPU T4 (15 GB) do Google Colab** sem instalar nada no seu computador:
+Não tem placa de vídeo ou está em um PC fraco? Você pode rodar tanto o **`Q4_K_M` (~6 GB VRAM)** quanto o **`Q8_0` (~10 GB VRAM)** **100% de graça na GPU T4 (15 GB) do Google Colab**, sem instalar nada no seu computador e sem precisar de Google Drive:
 
 1. Clique no botão **[Open In Colab](https://colab.research.google.com/github/Abraao-SPX/humanizador-ptbr-ml/blob/main/notebooks/03_testar_modelo_colab.ipynb)** acima.
-2. No Colab, vá em **Ambiente de execução → Alterar o tipo de ambiente de execução → GPU T4**.
-3. Escolha `MODEL_VARIANT = "Q8_0"` (máxima fidelidade) ou `"Q4_K_M"` (mais rápido) e clique em **Executar tudo** — o notebook baixa direto do Hugging Face, sobe o Ollama na nuvem e abre uma interface web (Gradio) pronta para usar!
+2. No Colab, vá em **Ambiente de execução → Alterar o tipo de ambiente de execução → GPU T4** *(obrigatório — em CPU a inferência fica muito lenta)*.
+3. No formulário da **Célula 1** (código oculto):
+   - Escolha `MODEL_VARIANT = "Q8_0"` *(padrão, máxima fidelidade)* ou `"Q4_K_M"` *(mais rápido)*.
+   - Mantenha `USE_GOOGLE_DRIVE = False` para baixar direto do Hugging Face sem precisar montar o Drive.
+4. Clique em **Ambiente de execução → Executar tudo** (`Ctrl+F9`) e aguarde cerca de **2 a 4 minutos** na primeira execução.
+5. Ao final, abra o link público **`https://....gradio.live`** exibido na última célula (ou use a interface embutida no próprio Colab).
+6. **Envie corretamente:** cole **somente o texto original** (sem prefixos como *"humanize o texto abaixo:"*) ou faça upload de um arquivo **`.txt`**. Para textos longos (`1.000` a `10.000+` palavras), o **chunking automático** (`550` palavras/bloco, ajustável em *Configurações avançadas*) já cuida da divisão sem estourar o contexto. Clique em **✨ Humanizar Texto** e use o botão copiar.
+7. Ao terminar, vá em **Ambiente de execução → Desconectar e excluir ambiente de execução** para economizar sua cota gratuita de GPU T4.
 
 ---
 
-## Como usar localmente em 1 comando (Ollama)
+## Como usar corretamente no PC (Windows, Linux e macOS)
 
-Este repositório inclui os arquivos nativos da integração Hugging Face ↔ Ollama (**`system`**, **`template`** e **`params`**), portanto os comandos `ollama run hf.co/...` já carregam automaticamente o `SYSTEM_PROMPT` calibrado, o template ChatML em modo `non-thinking` (`<think>\n\n</think>\n\n`) e os parâmetros recomendados (`temperature 0.75`, `num_ctx 4096`):
+### Requisitos recomendados de hardware
+
+| Versão | Arquivo | VRAM (GPU) | RAM (se rodar em CPU) |
+| :--- | :---: | :---: | :---: |
+| **Leve (4-bit)** | `Q4_K_M` (`4,68 GB`) | `>= 6–8 GB` | `>= 8–12 GB` |
+| **Alta fidelidade (8-bit)** | `Q8_0` (`8,11 GB`) | `>= 10–12 GB` | `>= 16 GB` |
+
+### Opção 1 — Ollama em 1 comando (mais fácil)
+
+Instale o Ollama em [ollama.com/download](https://ollama.com/download). Este repositório já inclui os arquivos nativos **`system`**, **`template`** e **`params`**, portanto os comandos `hf.co/` carregam automaticamente o `SYSTEM_PROMPT`, o template ChatML em modo `non-thinking` (`<think>\n\n</think>\n\n`) e os parâmetros calibrados (`temperature 0.75`, `top_p 0.90`, `top_k 40`, `repeat_penalty 1.10`, `num_ctx 4096`):
 
 ```bash
 # Versão alta fidelidade (Q8_0 - 8,11 GB)
@@ -80,33 +95,44 @@ ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0
 ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M
 ```
 
-Ou criando um modelo local com o `Modelfile` oficial deste repositório (por padrão aponta para `./Qwen3-8B-v6.Q8_0.gguf`; para usar a versão 4-bit, troque a linha `FROM` para `./Qwen3-8B-v4.Q4_K_M.gguf`):
+**4 cuidados essenciais ao usar no terminal do Ollama:**
+1. **Não escreva saudações nem instruções** (como *"reescreva isso:"* ou *"oi"*) — cole **apenas o texto**; o `system` prompt já está configurado nativamente.
+2. **Textos com vários parágrafos:** digite `"""` + `Enter`, cole todo o texto, digite `"""` + `Enter` novamente — assim o terminal não envia cada parágrafo separado pela metade.
+3. **Limpe o histórico entre textos diferentes:** digite `/clear` antes de enviar um novo texto para não acumular contexto anterior e desperdiçar a janela de `4096` tokens.
+4. **Limite por envio no chat direto:** mantenha até **~600–800 palavras** por envio; acima disso, use a Opção 2 (CLI com chunking automático).
+
+Ou, se preferir baixar o `.gguf` manualmente e usar o `Modelfile` oficial deste repositório (por padrão aponta para `./Qwen3-8B-v6.Q8_0.gguf`; para 4-bit, troque a linha `FROM` para `./Qwen3-8B-v4.Q4_K_M.gguf`):
 
 ```bash
 ollama create humanizador-ptbr -f Modelfile
 ollama run humanizador-ptbr "Nesse contexto, a energia solar cresceu 38% em 2025 no Brasil."
 ```
 
-### Uso recomendado com pipeline inteligente (CLI do repositório)
-Para resultados máximos (pré-processamento automático de listas com bullets `- **Tópico:**`, **chunking automático por parágrafos** para textos longos de até 10.000+ palavras dentro de `num_ctx 4096`, proteção contra encolhimento de palavras e *retry* automático caso a similaridade fique alta):
+### Opção 2 — Pipeline completo no PC (textos longos `.txt`, chunking automático + retry)
+
+Para resultados máximos em artigos, TCCs e relatórios longos (`1.000` a `10.000+` palavras): pré-processamento automático de listas com bullets (`- **Tópico:**`), **chunking automático por parágrafos** dentro de `num_ctx 4096`, proteção contra encolhimento de palavras e *retry* guiado por métricas:
 
 ```bash
 git clone https://github.com/Abraao-SPX/humanizador-ptbr-ml.git
 cd humanizador-ptbr-ml
 pip install -e .
-# Comando direto (após pip install -e .) ou via script:
-humanizar --ollama-model humanizador-ptbr --text "Seu texto aqui..."
-python scripts/humanize.py --ollama-model humanizador-ptbr --text "Seu texto aqui..."
-# Para documentos longos (ex: relatórios técnicos ou artigos), o chunking automático (padrão 550 palavras/bloco) entra em ação:
-humanizar --ollama-model humanizador-ptbr --input relatorio_longo.txt --output relatorio_revisado.txt --show-metrics
+
+# Usando direto o modelo hf.co já baixado pelo Ollama:
+humanizar --ollama-model hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0 --text "Seu texto aqui..."
+# Arquivo longo (.txt) com métricas de qualidade no terminal:
+humanizar --ollama-model hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0 --input relatorio_longo.txt --output relatorio_revisado.txt --show-metrics
+# Equivalente via script (caso prefira sem o alias):
+python scripts/humanize.py --ollama-model humanizador-ptbr --input relatorio_longo.txt --output relatorio_revisado.txt --show-metrics
 ```
 
-### Uso no LM Studio ou `llama.cpp` (`llama-server`)
+### Opção 3 — Interface gráfica no PC (LM Studio) ou `llama.cpp` (`llama-server`)
 
 Para obter o mesmo comportamento fora do Ollama:
-- **System Prompt:** copie exatamente o conteúdo do arquivo [`system`](system) deste repositório.
-- **Modo `non-thinking`:** no `llama-server`, passe `--reasoning-budget 0` (ou mantenha `<think>\n\n</think>\n\n` no turno do assistente).
-- **Parâmetros recomendados:** `temperature 0.75`, `top_p 0.90`, `top_k 40`, `repeat_penalty 1.10`, `num_ctx 4096`.
+1. No **LM Studio**, busque `Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf` e baixe `Q8_0` ou `Q4_K_M`.
+2. **System Prompt (obrigatório):** copie exatamente o conteúdo do arquivo [`system`](system) deste repositório para o campo *System Prompt*.
+3. **Modo `non-thinking`:** desative raciocínio/thinking (no `llama-server`, passe `--reasoning-budget 0`; no chat template, mantenha `<think>\n\n</think>\n\n` no turno do assistente).
+4. **Parâmetros recomendados:** `Context Length 4096`, `temperature 0.75`, `top_p 0.90`, `top_k 40`, `repeat_penalty 1.10`.
+5. Abra um **novo chat** a cada texto diferente e envie somente o texto original.
 
 ```bash
 # Exemplo com llama-server (llama.cpp)

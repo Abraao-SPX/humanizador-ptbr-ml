@@ -33,6 +33,33 @@ O pipeline utiliza o **`Qwen3`** em modo **`non-thinking`** (`enable_thinking=Fa
 
 ---
 
+## Como usar corretamente (Google Colab vs. PC local)
+
+### No Google Colab grátis (GPU T4 15 GB — PC fraco / sem GPU)
+
+1. Clique no botão **[Open In Colab](https://colab.research.google.com/github/Abraao-SPX/humanizador-ptbr-ml/blob/main/notebooks/03_testar_modelo_colab.ipynb)** no topo do README.
+2. Vá em **Ambiente de execução → Alterar o tipo de ambiente de execução → GPU T4** *(obrigatório — em CPU fica muito lento)*.
+3. Na **Célula 1** (formulário com código oculto), escolha `MODEL_VARIANT = "Q8_0"` *(máxima fidelidade)* ou `"Q4_K_M"` *(mais rápido)* e mantenha `USE_GOOGLE_DRIVE = False`.
+4. Clique em **Ambiente de execução → Executar tudo** (`Ctrl+F9`) e aguarde **2–4 min** na 1ª execução.
+5. Abra o link **`https://....gradio.live`** gerado na última célula, cole **somente o texto original** (sem prefixos como *"humanize o texto abaixo:"*) ou suba um **`.txt`** (textos longos de `1.000` a `10.000+` palavras já usam chunking automático de `550` palavras/bloco) e clique em **✨ Humanizar Texto**.
+6. Ao terminar, clique em **Ambiente de execução → Desconectar e excluir ambiente de execução** para economizar a cota gratuita da T4.
+
+### No PC local (Windows, Linux e macOS)
+
+- **Requisitos:** `Q4_K_M` (`4,68 GB`: GPU `6–8 GB` VRAM ou `8–12 GB` RAM em CPU) · `Q8_0` (`8,11 GB`: GPU `10–12 GB+` VRAM ou `16 GB` RAM em CPU).
+- **Ollama em 1 comando** (instale em [ollama.com/download](https://ollama.com/download) — já carrega `system`, `template` e `params` nativamente):
+  ```bash
+  ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0   # Alta fidelidade (v6)
+  ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M # Leve (v4)
+  ```
+  - Envie **apenas o texto** (sem saudações ou *"reescreva isso:"*).
+  - Para **vários parágrafos** no terminal, digite `"""` + `Enter`, cole o texto e feche com `"""` + `Enter`.
+  - Digite **`/clear`** entre textos diferentes para não estourar os `4096` tokens de contexto.
+  - No chat direto, mantenha até **~600–800 palavras** por envio; acima disso, use a CLI `humanizar` (chunking automático + retry).
+- **LM Studio / `llama.cpp` (`llama-server`):** baixe `Q8_0` ou `Q4_K_M` de `Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf`, cole obrigatoriamente o conteúdo de [`ollama/hf/system`](ollama/hf/system) como *System Prompt*, desative *thinking* (`--reasoning-budget 0` no `llama-server`), configure `num_ctx 4096`, `temperature 0.75`, `top_p 0.90`, `top_k 40`, `repeat_penalty 1.10` e abra um **novo chat** por texto.
+
+---
+
 ## Por que este projeto existe?
 
 Treinar um modelo local de reescrita/humanização em PT-BR costuma falhar pelos mesmos problemas clássicos:
@@ -199,11 +226,16 @@ O pipeline **v4 → v6** foi calibrado para GPUs **NVIDIA L4 (24 GB)** ou **A100
 
 ---
 
-## Inferência Local com Ollama
+## Inferência Local com Ollama (CLI `humanizar` / `Modelfile`)
 
-Com o arquivo `.gguf` posicionado conforme o `ollama/Modelfile` (`ollama/Qwen3-8B-v6.Q8_0.gguf` por padrão, ou altere a linha `FROM` para `./Qwen3-8B-v4.Q4_K_M.gguf`), crie o modelo local, humanize textos com a CLI (`humanizar` / `scripts/humanize.py`) e valide as saídas:
+Para textos longos (`.txt` / `.jsonl` com chunking automático e retry) você pode apontar a CLI direto para o modelo baixado via `hf.co/` ou criar um modelo local com o `ollama/Modelfile` (`ollama/Qwen3-8B-v6.Q8_0.gguf` por padrão, ou altere `FROM` para `./Qwen3-8B-v4.Q4_K_M.gguf`):
 
 ```bash
+# Direto com o modelo baixado via hf.co/ (sem precisar montar Modelfile):
+humanizar --ollama-model hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0 \
+  --input relatorio_longo.txt --output relatorio_revisado.txt --show-metrics
+
+# Ou criando o alias local via Modelfile:
 ollama create humanizador-ptbr -f ollama/Modelfile
 humanizar --text "Nesse contexto, a solução apresenta resultados significativos em 2026." --show-metrics
 python scripts/evaluate_model.py --input data/examples/sample_pairs.jsonl --ollama-model humanizador-ptbr
