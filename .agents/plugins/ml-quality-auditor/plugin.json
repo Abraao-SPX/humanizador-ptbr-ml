@@ -1,0 +1,11 @@
+{
+  "name": "ml-quality-auditor",
+  "displayName": "Auditor ML, QA e Arquitetura",
+  "version": "1.0.0",
+  "description": "Plugin auditor permanente do humanizador-ptbr-ml que verifica continuamente pré-processamento, EDA/balanceamento, holdout/data leakage, seeds/ablação, métricas semânticas/prompts/CI e SLOs arquiteturais.",
+  "suggestedPrompts": [
+    "Execute uma auditoria completa dos 6 pilares de ML, QA e Arquitetura no repositório",
+    "Verifique se as minhas alterações atuais introduziram data leakage ou dessincronismo de prompt",
+    "Audite um dataset JSONL customizado com EDA, balanceamento e consistência factual"
+  ]
+}

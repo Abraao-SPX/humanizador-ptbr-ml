@@ -1,5 +1,13 @@
 """Pacote principal do humanizador-ptbr-ml."""
 
+from humanizador.audit import (
+    AuditCheck,
+    AuditReport,
+    audit_repository,
+    check_class_balance,
+    check_data_leakage,
+    compute_numeric_eda,
+)
 from humanizador.dataset import (
     WIKINEWS_PT_API_URL,
     WIKIPEDIA_PT_API_URL,
@@ -32,6 +40,9 @@ from humanizador.evaluate import (
     find_hallucinated_numbers,
     generate_ollama,
     has_think_leak,
+    make_bge_m3_embedder,
+    make_ollama_embedder,
+    semantic_cosine_similarity,
     sentence_length_std,
 )
 from humanizador.filters import (
@@ -57,6 +68,7 @@ from humanizador.filters import (
 )
 from humanizador.pipeline import (
     DEFAULT_MAX_CHUNK_WORDS,
+    compute_slo_metrics,
     humanize_with_retry,
     postprocess_output,
     preprocess_ai_input,
@@ -71,6 +83,13 @@ from humanizador.prompts import (
     build_inference_messages,
     build_training_messages,
 )
+from humanizador.stats import (
+    format_eda_markdown,
+    generate_eda_report,
+    paired_bootstrap_test,
+    pearson_correlation,
+    wilcoxon_signed_rank_test,
+)
 
 __version__ = "0.5.0"
 
@@ -78,6 +97,8 @@ __all__ = [
     "ACTIVITY_REWRITE_PROMPTS",
     "AI_STRUCTURAL_REWRITE_PROMPTS",
     "AI_STYLE_PROMPTS",
+    "AuditCheck",
+    "AuditReport",
     "DEFAULT_MAX_CHUNK_WORDS",
     "DPO_FAILURE_MODES",
     "DatasetReport",
@@ -86,11 +107,16 @@ __all__ = [
     "WIKINEWS_PT_API_URL",
     "WIKIPEDIA_PT_API_URL",
     "__version__",
+    "audit_repository",
     "build_dpo_rejected",
     "build_inference_messages",
     "build_training_messages",
+    "check_class_balance",
+    "check_data_leakage",
     "chunk_into_paragraphs",
     "clean_text",
+    "compute_numeric_eda",
+    "compute_slo_metrics",
     "content_hash",
     "corrupt_first_number",
     "count_ai_cliches",
@@ -108,6 +134,8 @@ __all__ = [
     "fetch_wikipedia_ptbr_extracts",
     "find_hallucinated_acronyms",
     "find_hallucinated_numbers",
+    "format_eda_markdown",
+    "generate_eda_report",
     "generate_ollama",
     "has_broken_punctuation",
     "has_enem_intervention_cliche",
@@ -118,13 +146,18 @@ __all__ = [
     "humanize_with_retry",
     "invert_first_negation",
     "load_jsonl",
+    "make_bge_m3_embedder",
+    "make_ollama_embedder",
     "max_sentence_words",
     "normalize_number_token",
+    "paired_bootstrap_test",
+    "pearson_correlation",
     "postprocess_output",
     "preprocess_ai_input",
     "save_jsonl",
     "score_candidate",
     "select_on_policy_dpo_pair",
+    "semantic_cosine_similarity",
     "sentence_length_std",
     "sequence_similarity",
     "split_text_into_chunks",
@@ -135,4 +168,5 @@ __all__ = [
     "validate_and_deduplicate_pairs",
     "validate_pair",
     "validate_text_block",
+    "wilcoxon_signed_rank_test",
 ]

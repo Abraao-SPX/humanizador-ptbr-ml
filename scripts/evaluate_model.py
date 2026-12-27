@@ -5,7 +5,12 @@ import json
 from pathlib import Path
 
 from humanizador.dataset import load_jsonl
-from humanizador.evaluate import evaluate_batch, generate_ollama
+from humanizador.evaluate import (
+    evaluate_batch,
+    generate_ollama,
+    make_bge_m3_embedder,
+    make_ollama_embedder,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -43,6 +48,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Timeout em segundos por chamada ao Ollama (padrão: 120).",
     )
     parser.add_argument(
+        "--embedding-backend",
+        choices=("lexical", "ollama", "bge-m3"),
+        default="lexical",
+        help="Backend de similaridade semântica (padrão: lexical; use ollama ou bge-m3 para embeddings densos).",
+    )
+    parser.add_argument(
+        "--embedding-model",
+        type=str,
+        default="bge-m3",
+        help="Nome do modelo de embeddings para --embedding-backend ollama ou bge-m3.",
+    )
+    parser.add_argument(
         "--report",
         type=Path,
         default=None,
@@ -74,7 +91,18 @@ def main(argv: list[str] | None = None) -> int:
 
         items.append({"ai_input": ai_input, "model_output": model_output})
 
-    summary = evaluate_batch(items)
+    embedding_fn = None
+    if args.embedding_backend == "ollama":
+        embedding_fn = make_ollama_embedder(
+            model=args.embedding_model,
+            host=args.ollama_host,
+            timeout=args.timeout,
+        )
+    elif args.embedding_backend == "bge-m3":
+        model_name = "BAAI/bge-m3" if args.embedding_model == "bge-m3" else args.embedding_model
+        embedding_fn = make_bge_m3_embedder(model_name=model_name)
+
+    summary = evaluate_batch(items, embedding_fn=embedding_fn)
 
     print(f"Total avaliado:           {summary['total']}")
     print(f"Aprovados:                {summary['passed']} ({summary['pass_rate'] * 100:.1f}%)")
@@ -89,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Listas markdown:          {summary['markdown_bullets_rate'] * 100:.1f}%")
     print(f"Média de clichês de IA:   {summary['avg_ai_cliche_count']:.2f}")
     print(f"Similaridade média:       {summary['avg_sequence_similarity']:.3f}")
+    print(f"Similaridade semântica:   {summary['avg_semantic_similarity']:.3f}")
     print(f"Burstiness médio (std):   {summary['avg_sentence_length_std']:.2f}")
     print(f"Maior frase média (pal.): {summary['avg_max_sentence_words']:.2f}")
     print(f"Travessões médios:        {summary['avg_em_dash_count']:.2f}")

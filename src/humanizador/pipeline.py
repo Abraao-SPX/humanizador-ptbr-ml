@@ -1,6 +1,7 @@
 """Pipeline de pré-processamento, pós-processamento, ranqueamento e retry para inferência v4."""
 
 import re
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -311,6 +312,53 @@ def _humanize_single_block(
     }
 
 
+def _percentile(sorted_values: list[float], pct: float) -> float:
+    """Calcula percentil linearmente interpolado (0..100) sobre lista já ordenada."""
+    if not sorted_values:
+        return 0.0
+    pos = (len(sorted_values) - 1) * (pct / 100.0)
+    low = int(pos)
+    high = min(low + 1, len(sorted_values) - 1)
+    frac = pos - low
+    return sorted_values[low] + (sorted_values[high] - sorted_values[low]) * frac
+
+
+def compute_slo_metrics(results: list[dict[str, Any]]) -> dict[str, float | int]:
+    """Agrega SLOs operacionais (latência p50/p95/p99, retry_rate e pass_rate)."""
+    if not results:
+        return {
+            "total_requests": 0,
+            "latency_p50_ms": 0.0,
+            "latency_p95_ms": 0.0,
+            "latency_p99_ms": 0.0,
+            "retry_rate": 0.0,
+            "pass_rate": 0.0,
+            "avg_chunks": 0.0,
+        }
+
+    latencies = sorted(float(item.get("latency_ms", 0.0)) for item in results)
+    total = len(results)
+    retries = sum(
+        1
+        for item in results
+        if bool(
+            item.get("retry_triggered", int(item.get("attempts", 1)) > int(item.get("chunks", 1)))
+        )
+    )
+    passed = sum(1 for item in results if bool(item.get("metrics", {}).get("passed", False)))
+    avg_chunks = sum(int(item.get("chunks", 1)) for item in results) / total
+
+    return {
+        "total_requests": total,
+        "latency_p50_ms": round(_percentile(latencies, 50.0), 2),
+        "latency_p95_ms": round(_percentile(latencies, 95.0), 2),
+        "latency_p99_ms": round(_percentile(latencies, 99.0), 2),
+        "retry_rate": round(retries / total, 4),
+        "pass_rate": round(passed / total, 4),
+        "avg_chunks": round(avg_chunks, 2),
+    }
+
+
 def humanize_with_retry(
     text: str,
     generator_fn: Callable[[str, float], str],
@@ -329,9 +377,10 @@ def humanize_with_retry(
 
     prepared_text = preprocess_ai_input(text)
     temp_schedule = temperatures if temperatures else (0.75,)
+    started_at = time.perf_counter()
 
     if max_chunk_words is None or count_words(prepared_text) <= max_chunk_words:
-        return _humanize_single_block(
+        result = _humanize_single_block(
             original_text=text,
             prepared_text=prepared_text,
             generator_fn=generator_fn,
@@ -340,6 +389,10 @@ def humanize_with_retry(
             max_similarity=max_similarity,
             min_length_ratio=min_length_ratio,
         )
+        elapsed_ms = round((time.perf_counter() - started_at) * 1000.0, 2)
+        result["latency_ms"] = elapsed_ms
+        result["retry_triggered"] = int(result["attempts"]) > 1
+        return result
 
     chunks = split_text_into_chunks(prepared_text, max_words=max_chunk_words)
     chunk_outputs: list[str] = []
@@ -373,10 +426,13 @@ def humanize_with_retry(
     final_metrics = evaluate_single_output(text, combined_output)
     final_score = score_candidate(final_metrics)
 
+    elapsed_ms = round((time.perf_counter() - started_at) * 1000.0, 2)
     return {
         "output": combined_output,
         "metrics": final_metrics,
         "attempts": total_attempts,
         "score": final_score,
         "chunks": len(chunks),
+        "latency_ms": elapsed_ms,
+        "retry_triggered": total_attempts > len(chunks),
     }

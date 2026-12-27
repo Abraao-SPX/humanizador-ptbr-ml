@@ -1,9 +1,11 @@
 """Avaliação automática de qualidade, loops e preservação factual das saídas."""
 
+import math
 import re
 import statistics
 import time
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 import requests
@@ -56,6 +58,148 @@ _AI_CLICHE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
 )
 MIN_NUMBERS_PRESERVED_RATIO = 0.8
 MAX_OUTPUT_SENTENCE_WORDS = 65
+_PTBR_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "a",
+        "ao",
+        "aos",
+        "as",
+        "com",
+        "como",
+        "da",
+        "das",
+        "de",
+        "do",
+        "dos",
+        "e",
+        "em",
+        "entre",
+        "essa",
+        "esse",
+        "esta",
+        "este",
+        "foi",
+        "mais",
+        "mas",
+        "na",
+        "nas",
+        "no",
+        "nos",
+        "o",
+        "os",
+        "ou",
+        "para",
+        "pela",
+        "pelas",
+        "pelo",
+        "pelos",
+        "por",
+        "que",
+        "se",
+        "sem",
+        "ser",
+        "sua",
+        "suas",
+        "seu",
+        "seus",
+        "também",
+        "um",
+        "uma",
+        "umas",
+        "uns",
+    }
+)
+
+
+def _cosine_vectors(vec_a: list[float], vec_b: list[float]) -> float:
+    """Calcula similaridade do cosseno entre dois vetores densos."""
+    if len(vec_a) != len(vec_b) or not vec_a:
+        return 0.0
+    dot = sum(a * b for a, b in zip(vec_a, vec_b, strict=True))
+    norm_a = math.sqrt(sum(a * a for a in vec_a))
+    norm_b = math.sqrt(sum(b * b for b in vec_b))
+    if norm_a == 0.0 or norm_b == 0.0:
+        return 0.0
+    return max(0.0, min(1.0, dot / (norm_a * norm_b)))
+
+
+def _lexical_semantic_cosine(text_a: str, text_b: str) -> float:
+    """Fallback leve: cosseno sobre termos de conteúdo (independente da ordem sintática)."""
+    tokens_a = [
+        t.lower()
+        for t in _TOKEN_RE.findall(text_a)
+        if len(t) > 2 and t.lower() not in _PTBR_STOPWORDS
+    ]
+    tokens_b = [
+        t.lower()
+        for t in _TOKEN_RE.findall(text_b)
+        if len(t) > 2 and t.lower() not in _PTBR_STOPWORDS
+    ]
+    if not tokens_a or not tokens_b:
+        return 0.0
+    counts_a = Counter(tokens_a)
+    counts_b = Counter(tokens_b)
+    vocab = sorted(set(counts_a) | set(counts_b))
+    vec_a = [float(counts_a.get(tok, 0)) for tok in vocab]
+    vec_b = [float(counts_b.get(tok, 0)) for tok in vocab]
+    return _cosine_vectors(vec_a, vec_b)
+
+
+def make_bge_m3_embedder(model_name: str = "BAAI/bge-m3") -> Callable[[str], list[float]]:
+    """Cria função de embedding denso usando ``sentence_transformers`` (ex.: BAAI/bge-m3)."""
+    try:
+        from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise ImportError(
+            "Instale `sentence-transformers` para usar embeddings densos bge-m3."
+        ) from exc
+
+    encoder = SentenceTransformer(model_name)
+
+    def _embed(text: str) -> list[float]:
+        vector = encoder.encode(text, normalize_embeddings=True)
+        return [float(val) for val in vector.tolist()]
+
+    return _embed
+
+
+def make_ollama_embedder(
+    model: str = "bge-m3",
+    host: str = "http://localhost:11434",
+    timeout: int = 60,
+) -> Callable[[str], list[float]]:
+    """Cria função de embedding consultando o endpoint ``/api/embeddings`` do Ollama."""
+    url = f"{host.rstrip('/')}/api/embeddings"
+
+    def _embed(text: str) -> list[float]:
+        response = requests.post(
+            url,
+            json={"model": model, "prompt": text},
+            timeout=timeout,
+        )
+        response.raise_for_status()
+        embedding = response.json().get("embedding")
+        if not isinstance(embedding, list) or not embedding:
+            raise ValueError("Resposta inesperada do Ollama: campo 'embedding' ausente.")
+        return [float(val) for val in embedding]
+
+    return _embed
+
+
+def semantic_cosine_similarity(
+    text_a: str,
+    text_b: str,
+    *,
+    embedding_fn: Callable[[str], list[float]] | None = None,
+) -> float:
+    """Calcula preservação semântica por cosseno (embeddings densos ou fallback lexical)."""
+    stripped_a = text_a.strip()
+    stripped_b = text_b.strip()
+    if not stripped_a or not stripped_b:
+        return 0.0
+    if embedding_fn is not None:
+        return round(_cosine_vectors(embedding_fn(stripped_a), embedding_fn(stripped_b)), 3)
+    return round(_lexical_semantic_cosine(stripped_a, stripped_b), 3)
 
 
 def has_think_leak(text: str) -> bool:
@@ -108,7 +252,12 @@ def sentence_length_std(text: str) -> float:
     return float(statistics.pstdev(word_counts))
 
 
-def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
+def evaluate_single_output(
+    ai_input: str,
+    model_output: str,
+    *,
+    embedding_fn: Callable[[str], list[float]] | None = None,
+) -> dict[str, Any]:
     """Avalia uma única reescrita quanto a idioma, loops, proporção, alucinação e clichês."""
     issues: list[str] = []
     cleaned_input = ai_input.strip()
@@ -123,6 +272,11 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
     markdown_bullets = has_markdown_bullets(cleaned_output)
     ai_cliche_count = count_ai_cliches(cleaned_output)
     sim_score = round(sequence_similarity(cleaned_input, cleaned_output), 3)
+    semantic_sim = semantic_cosine_similarity(
+        cleaned_input,
+        cleaned_output,
+        embedding_fn=embedding_fn,
+    )
     burstiness = round(sentence_length_std(cleaned_output), 2)
     longest_sentence = max_sentence_words(cleaned_output)
     em_dash_count = count_em_dashes(cleaned_output)
@@ -178,6 +332,7 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
         "length_ratio": length_ratio,
         "numbers_preserved_ratio": numbers_preserved_ratio,
         "sequence_similarity": sim_score,
+        "semantic_similarity": semantic_sim,
         "sentence_length_std": burstiness,
         "max_sentence_words": longest_sentence,
         "em_dash_count": em_dash_count,
@@ -186,7 +341,11 @@ def evaluate_single_output(ai_input: str, model_output: str) -> dict[str, Any]:
     }
 
 
-def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
+def evaluate_batch(
+    items: list[dict[str, str]],
+    *,
+    embedding_fn: Callable[[str], list[float]] | None = None,
+) -> dict[str, Any]:
     """Calcula métricas agregadas de avaliação para um lote de pares."""
     if not items:
         return {
@@ -204,6 +363,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
             "markdown_bullets_rate": 0.0,
             "avg_ai_cliche_count": 0.0,
             "avg_sequence_similarity": 0.0,
+            "avg_semantic_similarity": 0.0,
             "avg_sentence_length_std": 0.0,
             "avg_max_sentence_words": 0.0,
             "avg_em_dash_count": 0.0,
@@ -216,6 +376,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         result = evaluate_single_output(
             ai_input=item.get("ai_input", ""),
             model_output=item.get("model_output", ""),
+            embedding_fn=embedding_fn,
         )
         result["index"] = index
         details.append(result)
@@ -246,6 +407,10 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         sum(float(item["sequence_similarity"]) for item in details) / total,
         3,
     )
+    avg_semantic_similarity = round(
+        sum(float(item["semantic_similarity"]) for item in details) / total,
+        3,
+    )
     avg_sentence_length_std = round(
         sum(float(item["sentence_length_std"]) for item in details) / total,
         2,
@@ -274,6 +439,7 @@ def evaluate_batch(items: list[dict[str, str]]) -> dict[str, Any]:
         "markdown_bullets_rate": round(markdown_bullets_count / total, 3),
         "avg_ai_cliche_count": avg_ai_cliche_count,
         "avg_sequence_similarity": avg_sequence_similarity,
+        "avg_semantic_similarity": avg_semantic_similarity,
         "avg_sentence_length_std": avg_sentence_length_std,
         "avg_max_sentence_words": avg_max_sentence_words,
         "avg_em_dash_count": avg_em_dash_count,

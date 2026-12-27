@@ -23,6 +23,7 @@ dev = [
 
 [project.scripts]
 humanizar = "humanizador.cli:main"
+humanizar-auditar = "humanizador.audit:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
