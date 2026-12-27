@@ -39,8 +39,8 @@ Modelo open source (`Apache 2.0`) ajustado a partir do **`Qwen/Qwen3-8B`** (SFT 
 
 | Arquivo GGUF | Precisão | Tamanho | VRAM recomendada | Quando usar |
 | :--- | :---: | :---: | :---: | :--- |
-| **`Qwen3-8B-v4.Q4_K_M.gguf`** | 4-bit | `4,68 GB` | `>= 6–8 GB` | **Versão leve** — ideal para PCs/notebooks locais com GPU de 8 GB ou uso rápido via Ollama |
-| **`Qwen3-8B-v6.Q8_0.gguf`** | 8-bit | `8,11 GB` | `>= 10–12 GB` (ou **Colab grátis T4 15 GB**) | **Alta fidelidade** — `pass_rate 80%` raw, `97,9%` de preservação de extensão, `0` clichês e `-26,6 p.p.` de detecção vs 4-bit |
+| **`Qwen3-8B-v4.Q4_K_M.gguf`** | 4-bit | `4,68 GiB` (`5,03 GB` SI) | `>= 6–8 GB` | **Versão leve** — ideal para PCs/notebooks locais com GPU de 8 GB ou uso rápido via Ollama |
+| **`Qwen3-8B-v6.Q8_0.gguf`** | 8-bit | `8,11 GiB` (`8,71 GB` SI) | `>= 10–12 GB` (ou **Colab grátis T4 15 GB**) | **Alta fidelidade** — `pass_rate 80%` raw, `97,9%` de preservação de extensão, `0` clichês e `-26,6 p.p.` de detecção vs 4-bit |
 
 > **Por que `v4` no `Q4_K_M` e `v6` no `Q8_0`?** O `Q4_K_M` permanece na `v4` por entregar o melhor equilíbrio leve em 4-bit, enquanto o `Q8_0` traz a geração `v6` (correção de viés de comprimento/resumo + DPO híbrido *on-policy* e *hard negatives* factuais).
 
@@ -80,18 +80,18 @@ Não tem placa de vídeo ou está em um PC fraco? Você pode rodar tanto o **`Q4
 
 | Versão | Arquivo | VRAM (GPU) | RAM (se rodar em CPU) |
 | :--- | :---: | :---: | :---: |
-| **Leve (4-bit)** | `Q4_K_M` (`4,68 GB`) | `>= 6–8 GB` | `>= 8–12 GB` |
-| **Alta fidelidade (8-bit)** | `Q8_0` (`8,11 GB`) | `>= 10–12 GB` | `>= 16 GB` |
+| **Leve (4-bit)** | `Q4_K_M` (`4,68 GiB` / `5,03 GB` SI) | `>= 6–8 GB` | `>= 8–12 GB` |
+| **Alta fidelidade (8-bit)** | `Q8_0` (`8,11 GiB` / `8,71 GB` SI) | `>= 10–12 GB` | `>= 16 GB` |
 
 ### Opção 1 — Ollama em 1 comando (mais fácil)
 
 Instale o Ollama em [ollama.com/download](https://ollama.com/download). Este repositório já inclui os arquivos nativos **`system`**, **`template`** e **`params`**, portanto os comandos `hf.co/` carregam automaticamente o `SYSTEM_PROMPT`, o template ChatML em modo `non-thinking` (`<think>\n\n</think>\n\n`) e os parâmetros calibrados (`temperature 0.75`, `top_p 0.90`, `top_k 40`, `repeat_penalty 1.10`, `num_ctx 4096`):
 
 ```bash
-# Versão alta fidelidade (Q8_0 - 8,11 GB)
+# Versão alta fidelidade (Q8_0 - 8,11 GiB / 8,71 GB SI)
 ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0
 
-# Versão leve (Q4_K_M - 4,68 GB)
+# Versão leve (Q4_K_M - 4,68 GiB / 5,03 GB SI)
 ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M
 ```
 
@@ -161,7 +161,7 @@ llama-server -m Qwen3-8B-v6.Q8_0.gguf -c 4096 --reasoning-budget 0 \
 ### Evolução `v6` (`Qwen3-8B-v6.Q8_0.gguf`)
 - **Correção do viés de comprimento/resumo no dataset:** filtro de razão de palavras `0.82–1.18`, eliminando o viés de encurtamento (`0,0%` de viés de resumo).
 - **DPO híbrido com rollback automático:** combina candidatos *on-policy* com *hard negatives* factuais (corrupção numérica, inversão de negação e *oversummary*), com rollback automático caso o DPO piore as métricas do checkpoint SFT.
-- **Exportação em 8-bit (`Q8_0`, `8,11 GB`):** preserva a calibração da reescrita com queda drástica de detecção em textos médios e longos em comparação ao 4-bit.
+- **Exportação em 8-bit (`Q8_0`, `8,11 GiB` / `8,71 GB` SI):** preserva a calibração da reescrita com queda drástica de detecção em textos médios e longos em comparação ao 4-bit.
 
 ---
 
@@ -169,16 +169,19 @@ llama-server -m Qwen3-8B-v6.Q8_0.gguf -c 4096 --reasoning-budget 0 \
 
 Avaliação controlada em **30 textos discursivos reais de matérias universitárias** (Engenharia de Software, Gestão de Projetos, Redes, Banco de Dados, Segurança, Python, ML/IA, Cloud e LGPD) gerados pelo Gemini e testados um a um no **ZeroGPT**:
 
-| Métrica (30 textos reais) | `v3` | **`v4` (+ DPO + Retry)** |
-| :--- | :---: | :---: |
-| **Média ZeroGPT** | `31,55%` | **`21,55%`** (-10,0 p.p.) |
-| **Mediana ZeroGPT** | `0%` | **`0%`** |
-| **Textos com `0%` (`Human written`)** | `17 / 30` (`56,7%`) | **`21 / 30` (`70,0%`)** |
-| **Textos `< 50%` IA** | `21 / 30` (`70,0%`) | **`23 / 30` (`76,7%`)** |
-| **Casos `98%–100%` IA** | `7 / 30` (`23,3%`) | **`2 / 30` (`6,7%`)** |
-| **Títulos inventados** | `11 / 30` | **`0 / 30`** |
-| **Travessões (`—`) / Clichês de IA** | Presentes | **`0,0` / `0,0`** |
-| **Preservação de números originais** | `100%` | **`100%`** |
+| Métrica (30 textos reais) | `v3` | `v4 Q4_K_M` *(raw, sem retry)* | **`v4 Q4_K_M` (+ DPO + Retry)** |
+| :--- | :---: | :---: | :---: |
+| **Média ZeroGPT** | `31,55%` | — | **`21,55%`** (-10,0 p.p.) |
+| **Mediana ZeroGPT** | `0%` | — | **`0%`** |
+| **Textos com `0%` (`Human written`)** | `17 / 30` (`56,7%`) | — | **`21 / 30` (`70,0%`)** |
+| **Textos `< 50%` IA** | `21 / 30` (`70,0%`) | — | **`23 / 30` (`76,7%`)** |
+| **Casos `98%–100%` IA** | `7 / 30` (`23,3%`) | — | **`2 / 30` (`6,7%`)** |
+| **Títulos inventados** | `11 / 30` | — | **`0 / 30`** |
+| **Travessões (`—`) / Clichês de IA** | Presentes | — | **`0,0` / `0,0`** |
+| **Preservação de números originais** | `100%` | `96,2%` | **`100%`** |
+| **Números inventados** | — | `10%` | **`0%`** |
+
+> **Nota sobre `raw` vs pipeline:** os números de `v4 Q4_K_M (raw, sem retry)` refletem a geração em passo único sem `humanize_with_retry`. Já o `100%` de preservação de números, `0%` de números inventados e `0/30` títulos inventados vêm da combinação de **DPO + validador com retry (até 3x)**. Os indicadores de ZeroGPT acima foram avaliados exclusivamente com o pipeline completo (`—` indica métrica não coletada isoladamente em passo único).
 
 ---
 
@@ -188,7 +191,7 @@ Avaliação controlada em **30 textos discursivos reais de matérias universitá
 
 Na **`v6`** (dataset unificado com `0,0%` de viés de resumo + DPO híbrido *on-policy* + *hard negatives* factuais), o benchmark *raw* (20 textos sem retry) subiu de `75,0%` (`v4`) para **`80,0%`**, com **`97,9%`** de preservação de extensão e **`0,00`** clichês. Na comparação direta de quantização nos mesmos 5 temas (`200` a `5.000` palavras):
 
-| Caso (Tema) | `v6 Q4_K_M` (`4,68 GB`) | **`v6 Q8_0` (`8,11 GB`)** | Diferença (`Q8_0` vs `Q4_K_M`) |
+| Caso (Tema) | `v6 Q4_K_M` (`4,68 GiB` / `5,03 GB` SI) | **`v6 Q8_0` (`8,11 GiB` / `8,71 GB` SI)** | Diferença (`Q8_0` vs `Q4_K_M`) |
 | :--- | :---: | :---: | :---: |
 | **`200w` (Tecnologia)** | `0,0%` IA | **`0,0%` IA** (`0` clichês) | Empate em `0,0%` IA |
 | **`500w` (Saúde)** | `96,6%` IA | **`14,4%` IA** (`Human Written`) | **`-82,2 p.p.`** |
@@ -207,6 +210,8 @@ Na **`v6`** (dataset unificado com `0,0%` de viés de resumo + DPO híbrido *on-
 | **`1.500` palavras** (`2` blocos) | `2.958 / 4.096` | `97,0%` | **`2,0%`** | **Human Written** |
 | **`3.000` palavras** (`4` blocos) | `2.973 / 4.096` | **`100%`** | **`6,52%`** | **Human Written** |
 | **`10.025` palavras** (`14` blocos) | `2.956 / 4.096` | **`100%`** | **`3,54%`** *(5 fatias)* | **Human Written** |
+
+> **Nota sobre o validador por bloco:** este benchmark rodou em `Qwen3-8B-v4.Q4_K_M.gguf` (`800` palavras/bloco, `max_attempts=2`), antes das atualizações de normalização numérica (`1.500 == 1500`, `10 % == 10%`) e de endurecimento do retry. O validador com retry (`_humanize_single_block` em `src/humanizador/pipeline.py`) roda **por bloco** (e `evaluate_single_output` roda novamente no texto remontado apenas para métricas agregadas). No caso de `500` palavras (`1` bloco), `92,3%` (`12/13`) ficou acima do limiar `MIN_NUMBERS_PRESERVED_RATIO = 0.8` de `evaluate.py` e encerrou na 1ª tentativa; o pipeline atual exige `numbers_preserved_ratio >= 1.0` para parada antecipada do retry e penaliza perda parcial de números em `score_candidate`.
 
 ---
 

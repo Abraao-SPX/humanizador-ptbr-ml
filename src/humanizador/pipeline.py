@@ -180,6 +180,10 @@ def score_candidate(metrics: dict[str, Any]) -> float:
     burstiness = float(metrics.get("sentence_length_std", 0.0))
     score += min(burstiness, 12.0)
 
+    numbers_ratio = float(metrics.get("numbers_preserved_ratio", 1.0))
+    if numbers_ratio < 1.0:
+        score -= (1.0 - numbers_ratio) * 60.0
+
     return round(score, 3)
 
 
@@ -284,6 +288,7 @@ def _humanize_single_block(
 
         if (
             metrics["passed"]
+            and metrics["numbers_preserved_ratio"] >= 1.0
             and metrics["sequence_similarity"] <= max_similarity
             and metrics["length_ratio"] >= min_length_ratio
             and metrics["ai_cliche_count"] == 0

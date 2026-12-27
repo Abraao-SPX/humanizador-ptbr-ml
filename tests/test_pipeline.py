@@ -292,3 +292,52 @@ def test_humanize_with_retry_carry_context_and_strips_echo() -> None:
         result["output"].count("Com essa mudança técnica, a resposta média da API caiu 30%.") == 1
     )
     assert result["metrics"]["passed"] is True
+
+
+def test_score_candidate_penalizes_partial_number_loss() -> None:
+    ai_input = (
+        "Entre 2021, 2022, 2023, 2024 e 2025, o projeto aumentou a eficiência "
+        "da operação em 30% na rede principal."
+    )
+    full_numbers = (
+        "De 2021 a 2025, passando por 2022, 2023 e 2024, a eficiência "
+        "da operação subiu 30% na rede principal."
+    )
+    dropped_one = (
+        "Entre 2021, 2022, 2023 e 2024, a eficiência da operação subiu 30% na rede principal."
+    )
+
+    full_metrics = evaluate_single_output(ai_input, full_numbers)
+    dropped_metrics = evaluate_single_output(ai_input, dropped_one)
+
+    assert full_metrics["passed"] is True
+    assert dropped_metrics["passed"] is True
+    assert full_metrics["numbers_preserved_ratio"] == 1.0
+    assert dropped_metrics["numbers_preserved_ratio"] < 1.0
+    assert score_candidate(full_metrics) > score_candidate(dropped_metrics)
+
+
+def test_humanize_with_retry_retries_when_single_number_is_dropped() -> None:
+    ai_input = (
+        "No ciclo de 2021, 2022, 2023, 2024 e 2025, a equipe reduziu os custos operacionais em 30%."
+    )
+    attempt_1_missing_one = (
+        "Ao longo de 2021, 2022, 2023 e 2024, o time conseguiu cortar 30% dos custos operacionais."
+    )
+    attempt_2_all_numbers = (
+        "Ao longo de 2021, 2022, 2023, 2024 e 2025, o time conseguiu cortar "
+        "30% dos custos operacionais."
+    )
+    calls = 0
+
+    def fake_generator(_prompt: str, _temp: float) -> str:
+        nonlocal calls
+        calls += 1
+        return attempt_1_missing_one if calls == 1 else attempt_2_all_numbers
+
+    result = humanize_with_retry(ai_input, fake_generator, max_attempts=3)
+
+    assert result["attempts"] == 2
+    assert result["output"] == attempt_2_all_numbers
+    assert result["metrics"]["numbers_preserved_ratio"] == 1.0
+    assert result["metrics"]["passed"] is True

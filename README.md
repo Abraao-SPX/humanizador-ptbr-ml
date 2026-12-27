@@ -9,8 +9,8 @@
 
 > **Teste agora em 1 comando (Ollama — `system`, `template` e `params` carregados nativamente via `hf.co/`):**
 > ```bash
-> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0     # Alta fidelidade (v6, 8,11 GB, GPU 12 GB+ / Colab T4)
-> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M   # Leve (v4, 4,68 GB, GPU 8 GB)
+> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0     # Alta fidelidade (v6, 8,11 GiB / 8,71 GB SI, GPU 12 GB+ / Colab T4)
+> ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q4_K_M   # Leve (v4, 4,68 GiB / 5,03 GB SI, GPU 8 GB)
 > ```
 >
 > **PC fraco / sem GPU?** Clique em **Open In Colab** acima e rode **100% de graça na GPU T4 (15 GB)** do Google Colab (tanto `Q4_K_M` quanto `Q8_0` cabem com folga, sem precisar de Google Drive!).
@@ -46,7 +46,7 @@ O pipeline utiliza o **`Qwen3`** em modo **`non-thinking`** (`enable_thinking=Fa
 
 ### No PC local (Windows, Linux e macOS)
 
-- **Requisitos:** `Q4_K_M` (`4,68 GB`: GPU `6–8 GB` VRAM ou `8–12 GB` RAM em CPU) · `Q8_0` (`8,11 GB`: GPU `10–12 GB+` VRAM ou `16 GB` RAM em CPU).
+- **Requisitos:** `Q4_K_M` (`4,68 GiB` / `5,03 GB` SI: GPU `6–8 GB` VRAM ou `8–12 GB` RAM em CPU) · `Q8_0` (`8,11 GiB` / `8,71 GB` SI: GPU `10–12 GB+` VRAM ou `16 GB` RAM em CPU).
 - **Ollama em 1 comando** (instale em [ollama.com/download](https://ollama.com/download) — já carrega `system`, `template` e `params` nativamente):
   ```bash
   ollama run hf.co/Abraao-SPX/humanizador-ptbr-qwen3-8b-gguf:Q8_0   # Alta fidelidade (v6)
@@ -264,7 +264,7 @@ pytest -v
 - [x] **Fase 5 (v2)**: Dataset multidomínio com foco **60% escola/faculdade**, filtro factual bidirecional (números/siglas/cabeçalhos), benchmark de 20 textos (`benchmark_ptbr.jsonl`), exportação GGUF segura contra FUSE e Notebook 03 com **Gradio**.
 - [x] **Fase 6 (v3)**: Dataset **100% escrito por humanos reais** (ENEM USP, Corpus Carolina, CC-News PT e Wikipédia longa), reescrita estrutural em passo único no vLLM (35% com bullets), filtro de distância estrutural (`0.20 <= sequence_similarity <= 0.68`) e métricas de **burstiness** (`sentence_length_std`).
 - [x] **Fase 7 (v4)**: Dataset **100% humano revisado sem `FineWeb-2` bruto** (45% ENEM USP `>= 760` Apache 2.0, 35% Jornalismo PT-BR revisado, 20% Wikipédia longa `>= 800` palavras), `MAX_SIMILARITY=0.58`, filtro de inversão de negação, **DPO leve anti-título** pós-SFT, pipeline `src/humanizador/pipeline.py` e CLI `scripts/humanize.py`.
-- [x] **Fase 8 (v5/v6 + HF Nativo)**: Auto-chunking por parágrafos (até 10.000+ palavras em `num_ctx 4096`), proteção contra viés de resumo (`0.82–1.18`), **DPO híbrido** (*on-policy* + *hard negatives* factuais) com rollback automático, exportação **`Q8_0`** (`8,11 GB`), UI Gradio aprimorada (upload `.txt`, copiar, exemplos), arquivos nativos **`ollama/hf/{system,template,params}`**, CLI instalada **`humanizar`** e testes de sincronismo.
+- [x] **Fase 8 (v5/v6 + HF Nativo)**: Auto-chunking por parágrafos (até 10.000+ palavras em `num_ctx 4096`), proteção contra viés de resumo (`0.82–1.18`), **DPO híbrido** (*on-policy* + *hard negatives* factuais) com rollback automático, exportação **`Q8_0`** (`8,11 GiB` / `8,71 GB` SI), UI Gradio aprimorada (upload `.txt`, copiar, exemplos), arquivos nativos **`ollama/hf/{system,template,params}`**, CLI instalada **`humanizar`** e testes de sincronismo.
 
 ---
 
